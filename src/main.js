@@ -158,7 +158,7 @@ async function boot() {
 
   const shots = createShots({ world, consist });
   const cameraman = createCameraman({ camera, shots, streamer, world });
-  const precipitation = createPrecipitation();
+  const precipitation = createPrecipitation({ consist });
 
   const state = {
     sFront: track.sOfZ(START_Z), speed: CRUISE, time: 0, timeScale: 1, manualDrive: false,
