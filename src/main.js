@@ -18,6 +18,7 @@ import { LAYER, g } from './render/globals.js';
 import { createWorld } from './world/world.js';
 import { createStreamer } from './world/streamer.js';
 import { SEED, START_Z } from './world/config.js';
+import { getRoute } from './routes/registry.js';
 import { createConsist } from './train/consist.js';
 import { createShots } from './camera/shots.js';
 import { createCameraman } from './camera/cameraman.js';
@@ -128,7 +129,9 @@ async function boot() {
   atmosphere.apply(firstEnv);
   lighting.apply(firstEnv);
 
-  const world = createWorld(SEED);
+  const route = getRoute(params.get('route') || 'scenic');
+  const isRealRoute = route.mode === 'real-route';
+  const world = createWorld(SEED, route);
   const { track } = world;
   const consist = createConsist(track);
   const origin = createOrigin();
@@ -163,8 +166,20 @@ async function boot() {
   const precipitation = createPrecipitation({ consist });
   const quotes = HUD ? createQuotes() : null;
 
+  const initialZ = isRealRoute ? route.startZ : START_Z;
+  const routeStations = isRealRoute ? route.stations.map((st, idx) => ({
+    ...st, idx, s: track.sOfZ(st.z),
+  })) : [];
+  const routeCtrl = {
+    targetIdx: 1,
+    dwelling: false,
+    dwellLeft: 0,
+    finished: false,
+    announced: new Set(),
+  };
+
   const state = {
-    sFront: track.sOfZ(START_Z), speed: CRUISE, time: 0, timeScale: 1, manualDrive: false,
+    sFront: track.sOfZ(initialZ), speed: isRealRoute ? 10 : CRUISE, time: 0, timeScale: 1, manualDrive: false,
     exposureAdapt: 1, snapExposure: true, jumped: false, valleyBase: null, throttle: 0,
   };
 
@@ -220,10 +235,59 @@ async function boot() {
   function step(dt) {
     state.time += dt;
     const throttle = controls?.throttle ?? 0;
-    if (throttle) state.speed = clamp(state.speed + throttle * 7.5 * dt, 0, MAX_SPEED);
+    if (throttle) {
+      routeCtrl.dwelling = false;
+      routeCtrl.finished = false;
+      state.speed = clamp(state.speed + throttle * 7.5 * dt, 0, MAX_SPEED);
+    } else if (isRealRoute && !state.manualDrive) {
+      if (routeCtrl.finished) {
+        state.speed = 0;
+      } else if (routeCtrl.dwelling) {
+        state.speed = 0;
+        routeCtrl.dwellLeft -= dt;
+        if (routeCtrl.dwellLeft <= 0) {
+          routeCtrl.dwelling = false;
+          routeCtrl.targetIdx = Math.min(routeStations.length - 1, routeCtrl.targetIdx + 1);
+        }
+      } else {
+        const st = routeStations[routeCtrl.targetIdx];
+        if (st) {
+          const dist = st.s - state.sFront;
+          if (dist <= 2.2) {
+            state.sFront = st.s;
+            state.speed = 0;
+            if (st.terminal) {
+              routeCtrl.finished = true;
+            } else {
+              routeCtrl.dwelling = true;
+              routeCtrl.dwellLeft = st.dwellSec || 5;
+            }
+          } else if (dist < 280) {
+            const targetV = clamp(Math.sqrt(2 * 0.72 * dist), 1.6, CRUISE);
+            state.speed += (targetV - state.speed) * (1 - Math.exp(-dt * 2.5));
+          } else {
+            state.speed += (CRUISE - state.speed) * (1 - Math.exp(-dt * 1.1));
+          }
+        }
+      }
+    }
 
     cameraman.update(camContext(), dt);
     state.sFront += state.speed * dt;
+
+    if (isRealRoute && !state.manualDrive) {
+      const zNow = track.zOfS(state.sFront);
+      const say = (id) => {
+        if (!routeCtrl.announced.has(id) && modules.audio?.playVoice?.(id)) {
+          routeCtrl.announced.add(id);
+        }
+      };
+      if (zNow > routeStations[0].z + 35 && zNow < route.bridgeSpanZ[0]) say('dep_yongsan');
+      if (zNow > route.bridgeSpanZ[0] + 120 && zNow < route.bridgeSpanZ[1] - 120) say('bridge_hangang');
+      if (zNow > routeStations[1].z - 260 && zNow < routeStations[1].z - 10) say('arr_noryangjin');
+      if (zNow > routeStations[2].z - 260 && zNow < routeStations[2].z - 10) say('arr_daebang');
+      if (zNow > routeStations[3].z - 260 && zNow < routeStations[3].z - 10) say('arr_singil');
+    }
     consist.update(state.sFront, state.time, state.speed);
     const trainZ = consist.vehicles[0].position.z;
     origin.update(trainZ);
@@ -345,7 +409,7 @@ async function boot() {
     streamer.setFocus(z);
     await waitForWorld(z);
     log(`world streamed in ${(performance.now() - started).toFixed(0)} ms`);
-    cameraman.start(camContext(), 'drone', OPENING);
+    cameraman.start(camContext(), isRealRoute ? 'cab' : 'drone', isRealRoute ? {} : OPENING);
     state.jumped = true;
     step(0);
     state.envDirty = true;
@@ -456,11 +520,46 @@ async function boot() {
       quotes?.setDirector(cameraman.director);
       controls.syncDirector();
     },
-    read: () => ({
-      t: tod.t, stars: tod.params.stars, sFront: state.sFront, speed: state.speed,
-      valley: world.terrain.biomeAt(track.zOfS(state.sFront)).viaduct,
-      weatherName: WEATHER_PRESETS[weatherIdx].label,
-    }),
+    onSwitchRoute: (nextId) => {
+      const u = new URL(location.href);
+      if (nextId === 'scenic') u.searchParams.delete('route');
+      else u.searchParams.set('route', nextId);
+      location.href = u.toString();
+    },
+    read: () => {
+      let routeStatus = null;
+      if (isRealRoute) {
+        const st = routeStations[routeCtrl.targetIdx] || routeStations[routeStations.length - 1];
+        const prev = routeStations[Math.max(0, routeCtrl.targetIdx - 1)];
+        const dist = Math.max(0, st.s - state.sFront);
+        const leg = Math.max(1, st.s - prev.s);
+        const progress = routeCtrl.finished ? 1 : routeCtrl.dwelling ? 1 : clamp(1 - dist / leg, 0, 1);
+        const distanceLabel = routeCtrl.finished
+          ? '종착역 도착 완료'
+          : routeCtrl.dwelling
+            ? `정차 중 · ${Math.ceil(routeCtrl.dwellLeft)}초 후 출발`
+            : dist < 40 ? `${st.name}역 진입 중`
+              : dist < 995 ? `${Math.round(dist / 10) * 10} m`
+                : `${(dist / 1000).toFixed(1)} km`;
+        const stops = routeStations.map((s, idx) => ({
+          name: s.name,
+          state: idx < routeCtrl.targetIdx || routeCtrl.finished ? 'done' : idx === routeCtrl.targetIdx ? 'next' : '',
+        }));
+        routeStatus = {
+          stationName: `${st.name} (${st.nameEn})`,
+          distanceLabel,
+          progress,
+          stops,
+          mapKey: stops.map((s) => `${s.name}:${s.state}`).join('|'),
+        };
+      }
+      return {
+        t: tod.t, stars: tod.params.stars, sFront: state.sFront, speed: state.speed,
+        valley: world.terrain.biomeAt(track.zOfS(state.sFront)).viaduct,
+        weatherName: WEATHER_PRESETS[weatherIdx].label,
+        routeStatus,
+      };
+    },
     inCab: () => cameraman.targetId === 'cab',
     currentShot: () => cameraman.targetId,
     currentWeather: () => WEATHER_PRESETS[weatherIdx].id,

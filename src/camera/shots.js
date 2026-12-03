@@ -40,6 +40,7 @@ export function createShots({ world, consist }) {
     let from = z;
     for (let i = 0; i < 6; i++) {
       const seg = layout.nextOfType(type, from);
+      if (!seg) return null;
       if (!accept || accept(seg)) return seg;
       from = seg.zc + 1;
     }
@@ -309,7 +310,8 @@ export function createShots({ world, consist }) {
       return null;
     },
     create(c, rng) {
-      const hit = viaductNear(c.sFront) || viaductNear(bridge.entry(track.sOfZ(terrain.bridgeSpan(layout.nextOfType('viaduct', track.zOfS(c.sFront)))[0])));
+      const fallbackSeg = layout.nextOfType('viaduct', track.zOfS(c.sFront)) || layout.segments.find((s) => s.type === 'viaduct');
+      const hit = viaductNear(c.sFront) || (fallbackSeg ? viaductNear(bridge.entry(track.sOfZ(terrain.bridgeSpan(fallbackSeg)[0]))) : null);
       const v = terrain.features(hit.seg);
       const [a, b] = [hit.a, hit.b];
       const mid = (a + b) / 2;

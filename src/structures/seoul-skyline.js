@@ -52,7 +52,7 @@ function glassPane(w, F, u0, v0, u1, v1, n, hex = 0x3b5466) {
 }
 
 /** Tapered or straight curtain-wall office skyscraper with floor-by-floor glazing, spandrels & crown. */
-function curtainWallTower(w, {
+export function curtainWallTower(w, {
   wX, wZ, height, taperX = 1.0, taperZ = 1.0,
   glassHex = 0x5c768d, spandrelHex = 0x2c3640, mullionHex = 0x9aa4b0,
   crownHex = 0xd8f0ff, floorStep = 5.4, mullions = 4, foundation = 14,
@@ -380,7 +380,7 @@ function buildRiverIslandPavilion(w) {
  * Glazed balcony bands (per-bay/floor KIND.GLASS for warm night lights), party wall fins,
  * brand accent stripes, 7-segment block numerals (101동...), rooftop lift house & crown.
  */
-function buildRiversideApartment(w, {
+export function buildRiversideApartment(w, {
   sx = 44, sz = 14, floors = 16, units = 4, fh = 3.2,
   wallHex = 0xe4e1da, brandHex = 0x1f5fa8, accentHex = 0x7c8ea6,
   number = '101', foundation = 14,
@@ -485,10 +485,18 @@ function placeAt(kit, SEAT_Y, sAt, dAt, yaw, draw) {
   return { pos, baseLevel, yaw, draw };
 }
 
-export function* buildSeoulSkyline(kit, helpers, sA, sB, SEAT_Y, emit, zRef, materials) {
+export function* buildSeoulSkyline(kit, helpers, sA, sB, SEAT_Y, emit, zRef, materials, route = null) {
   const w = builtWriter();
   const mid = kit.frame((sA + sB) / 2);
   setHorizon(w, helpers.horizonTan(mid.x, mid.y, mid.z));
+  const lm = route?.mode === 'real-route' ? route.landmarks : null;
+
+  const placeWorld = (pt, yOffset, yaw, fn) => {
+    const gY = helpers.terrain.height(pt.x, pt.z, false) + yOffset;
+    w.at(pt.x, gY, pt.z - zRef, yaw);
+    fn(w);
+    w.pop();
+  };
 
   const place = (sAt, dAt, yaw, fn) => {
     const p = placeAt(kit, SEAT_Y, sAt, dAt, yaw, fn);
@@ -497,77 +505,92 @@ export function* buildSeoulSkyline(kit, helpers, sA, sB, SEAT_Y, emit, zRef, mat
     w.pop();
   };
 
-  // ---- A. Yeouido Skyline (여의도 스카이라인, South Bank +d side) ----
-  place(sB + 115, 295, 0.25, build63Building);
-  yield;
-  place(sB + 172, 392, 0.12, buildParc1);
-  yield;
-  // IFC Seoul (Three IFC, Two IFC, One IFC)
-  place(sB + 138, 342, 0.18, (wr) => curtainWallTower(wr, {
-    wX: 30, wZ: 30, height: 156, taperX: 0.94, taperZ: 0.94,
-    glassHex: 0x52728a, spandrelHex: 0x2a3b48, mullionHex: 0xa2aeb8,
-    crownHex: 0xc8e8ff, floorStep: 5.5, mullions: 4, slantTop: 8,
-  }));
-  place(sB + 188, 330, -0.15, (wr) => curtainWallTower(wr, {
-    wX: 26, wZ: 28, height: 132, taperX: 0.96, taperZ: 0.96,
-    glassHex: 0x5d7e96, spandrelHex: 0x304252, mullionHex: 0xa2aeb8,
-    crownHex: 0xc8e8ff, floorStep: 5.5, mullions: 3, slantTop: 6,
-  }));
-  place(sB + 148, 436, 0.08, (wr) => curtainWallTower(wr, {
-    wX: 28, wZ: 28, height: 142, taperX: 0.95, taperZ: 0.95,
-    glassHex: 0x628098, spandrelHex: 0x334454, mullionHex: 0x9aa6b2,
-    crownHex: 0xd0ecff, floorStep: 5.5, mullions: 3,
-  }));
-  yield;
-
-  // LG Twin Towers & National Assembly (Yeouido riverfront)
-  place(sB + 95, 215, 0.1, buildLGTwinTowers);
-  place(sB + 125, 495, 0.0, buildNationalAssembly);
-  yield;
-
-  // Supporting Yeouido office & mixed-use towers
-  const yeouidoTowers = [
-    [sB + 125, 245, 24, 24, 114, 0x6b8094, 0x9bd4ff, 0.3],
-    [sB + 92, 175, 22, 24, 96, 0x76899b, 0xffe0a8, -0.2],
-    [sB + 155, 270, 22, 22, 108, 0x536b80, 0xb8e2ff, 0.15],
-    [sB + 210, 368, 26, 24, 122, 0x61768b, 0xd8f0ff, 0.05],
-  ];
-  for (const [sa, da, wx, wz, h, gh, ch, yw] of yeouidoTowers) {
-    place(sa, da, yw, (wr) => curtainWallTower(wr, {
-      wX: wx, wZ: wz, height: h, taperX: 0.97, taperZ: 0.97,
-      glassHex: gh, crownHex: ch, floorStep: 5.8, mullions: 3,
+  // ---- A. Yeouido Skyline (여의도 스카이라인) ----
+  if (lm) {
+    placeWorld(lm.building63, 0, 0.25, build63Building);
+    yield;
+    placeWorld(lm.parc1, 0, 0.12, buildParc1);
+    yield;
+    placeWorld(lm.ifc, 0, 0.18, (wr) => curtainWallTower(wr, {
+      wX: 30, wZ: 30, height: 156, taperX: 0.94, taperZ: 0.94,
+      glassHex: 0x52728a, spandrelHex: 0x2a3b48, mullionHex: 0xa2aeb8,
+      crownHex: 0xc8e8ff, floorStep: 5.5, mullions: 4, slantTop: 8,
     }));
+    placeWorld({ x: lm.ifc.x - 45, z: lm.ifc.z + 40 }, 0, -0.15, (wr) => curtainWallTower(wr, {
+      wX: 26, wZ: 28, height: 132, taperX: 0.96, taperZ: 0.96,
+      glassHex: 0x5d7e96, spandrelHex: 0x304252, mullionHex: 0xa2aeb8,
+      crownHex: 0xc8e8ff, floorStep: 5.5, mullions: 3, slantTop: 6,
+    }));
+    placeWorld(lm.assembly, 0, 0.0, buildNationalAssembly);
+    yield;
+    placeWorld(lm.namsan, 48, 0.0, buildNamsanTower);
+    placeWorld(lm.nodeul, -1.5, 0.35, buildRiverIslandPavilion);
+    placeWorld(lm.lotte, 0, 0.35, buildLotteWorldTower);
+    yield;
+  } else {
+    place(sB + 115, 295, 0.25, build63Building);
+    yield;
+    place(sB + 172, 392, 0.12, buildParc1);
+    yield;
+    place(sB + 138, 342, 0.18, (wr) => curtainWallTower(wr, {
+      wX: 30, wZ: 30, height: 156, taperX: 0.94, taperZ: 0.94,
+      glassHex: 0x52728a, spandrelHex: 0x2a3b48, mullionHex: 0xa2aeb8,
+      crownHex: 0xc8e8ff, floorStep: 5.5, mullions: 4, slantTop: 8,
+    }));
+    place(sB + 188, 330, -0.15, (wr) => curtainWallTower(wr, {
+      wX: 26, wZ: 28, height: 132, taperX: 0.96, taperZ: 0.96,
+      glassHex: 0x5d7e96, spandrelHex: 0x304252, mullionHex: 0xa2aeb8,
+      crownHex: 0xc8e8ff, floorStep: 5.5, mullions: 3, slantTop: 6,
+    }));
+    place(sB + 148, 436, 0.08, (wr) => curtainWallTower(wr, {
+      wX: 28, wZ: 28, height: 142, taperX: 0.95, taperZ: 0.95,
+      glassHex: 0x628098, spandrelHex: 0x334454, mullionHex: 0x9aa6b2,
+      crownHex: 0xd0ecff, floorStep: 5.5, mullions: 3,
+    }));
+    yield;
+
+    place(sB + 95, 215, 0.1, buildLGTwinTowers);
+    place(sB + 125, 495, 0.0, buildNationalAssembly);
+    yield;
+
+    const yeouidoTowers = [
+      [sB + 125, 245, 24, 24, 114, 0x6b8094, 0x9bd4ff, 0.3],
+      [sB + 92, 175, 22, 24, 96, 0x76899b, 0xffe0a8, -0.2],
+      [sB + 155, 270, 22, 22, 108, 0x536b80, 0xb8e2ff, 0.15],
+      [sB + 210, 368, 26, 24, 122, 0x61768b, 0xd8f0ff, 0.05],
+    ];
+    for (const [sa, da, wx, wz, h, gh, ch, yw] of yeouidoTowers) {
+      place(sa, da, yw, (wr) => curtainWallTower(wr, {
+        wX: wx, wZ: wz, height: h, taperX: 0.97, taperZ: 0.97,
+        glassHex: gh, crownHex: ch, floorStep: 5.8, mullions: 3,
+      }));
+    }
+    yield;
+
+    {
+      const ns = sA - 220;
+      const nd = 285;
+      const pos = kit.P(ns, nd, 0);
+      const bY = Math.max(kit.ground(ns, nd), SEAT_Y + 12);
+      w.at(pos[0], pos[1] + bY, pos[2], 0);
+      buildNamsanTower(w);
+      w.pop();
+    }
+    place(sA - 135, 195, 0.12, (wr) => curtainWallTower(wr, {
+      wX: 36, wZ: 34, height: 102, taperX: 1.0, taperZ: 1.0,
+      glassHex: 0x6a7c8c, spandrelHex: 0xc8ccd2, mullionHex: 0xd8dce2,
+      crownHex: 0xffe8c2, floorStep: 6.0, mullions: 4,
+    }));
+    place(sA - 165, 245, -0.18, (wr) => curtainWallTower(wr, {
+      wX: 28, wZ: 28, height: 126, taperX: 0.95, taperZ: 0.95,
+      glassHex: 0x4e6b82, crownHex: 0xbce6ff, floorStep: 5.6, mullions: 3,
+    }));
+    yield;
+
+    place(sB + 320, 720, 0.35, buildLotteWorldTower);
+    place(sA + 145, 145, 0.4, buildRiverIslandPavilion);
+    yield;
   }
-  yield;
-
-  // ---- B. Namsan Seoul Tower & Yongsan CBD (남산 N서울타워 · 용산 업무지구) ----
-  {
-    const ns = sA - 220;
-    const nd = 285;
-    const pos = kit.P(ns, nd, 0);
-    const bY = Math.max(kit.ground(ns, nd), SEAT_Y + 12);
-    w.at(pos[0], pos[1] + bY, pos[2], 0);
-    buildNamsanTower(w);
-    w.pop();
-  }
-  // Yongsan CBD towers (Amorepacific-style courtyard cube & office towers)
-  place(sA - 135, 195, 0.12, (wr) => curtainWallTower(wr, {
-    wX: 36, wZ: 34, height: 102, taperX: 1.0, taperZ: 1.0,
-    glassHex: 0x6a7c8c, spandrelHex: 0xc8ccd2, mullionHex: 0xd8dce2,
-    crownHex: 0xffe8c2, floorStep: 6.0, mullions: 4,
-  }));
-  place(sA - 165, 245, -0.18, (wr) => curtainWallTower(wr, {
-    wX: 28, wZ: 28, height: 126, taperX: 0.95, taperZ: 0.95,
-    glassHex: 0x4e6b82, crownHex: 0xbce6ff, floorStep: 5.6, mullions: 3,
-  }));
-  yield;
-
-  // ---- C. Distant Lotte World Tower (잠실 롯데월드타워 원경) ----
-  place(sB + 320, 720, 0.35, buildLotteWorldTower);
-
-  // ---- D. Nodeulseom / Sebitseom River Cultural Pavilion (노들섬 · 세빛섬) ----
-  place(sA + 145, 145, 0.4, buildRiverIslandPavilion);
-  yield;
 
   // ---- E. Han Riverfront Apartment Complexes (이촌동 · 노량진 · 흑석동 한강변 아파트 대단지) ----
   const apts = [

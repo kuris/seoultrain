@@ -450,7 +450,7 @@ function buildTrees(world, z0, z1) {
       const key = (seg.index * 49979687 + i) | 0;
       const x = f.xv + (hashFloat(key, 36) - 0.5) * 880;
       const bank = hashFloat(key, 37) < 0.5 ? -1 : 1;
-      const z = terrain.valleyRiverZ(seg, f, x) + bank * (114 + hashFloat(key, 38) * hashFloat(key, 39) * 22);
+      const z = terrain.valleyRiverZ(seg, f, x) + bank * ((f.hanHalf ?? 110) + 4 + hashFloat(key, 38) * hashFloat(key, 39) * 22);
       if (z < z0 || z >= z1 || list.length >= 5600) continue;
       if (noise.noise2(x / 41 - 7, z / 41 + 5) < -0.05) continue;
       const h = terrain.height(x, z, false);
@@ -605,11 +605,12 @@ export function buildWater(world, segIndex) {
       return [x, z, 1 / l, sl / l];
     });
   } else if (seg.type === 'viaduct') {
-    const reach = 1150;
+    const reach = 1450;
+    const halfW = (f.hanHalf ?? 110) + 14;
     const nu = Math.ceil((reach * 2) / 6);
-    grid(nu, 8, (i, j) => {
+    grid(nu, 10, (i, j) => {
       const x = f.xv - reach + (reach * 2 * i) / nu;
-      const z = terrain.valleyRiverZ(seg, f, x) + ((j / 8) * 2 - 1) * 124;
+      const z = terrain.valleyRiverZ(seg, f, x) + ((j / 10) * 2 - 1) * halfW;
       const sl = (terrain.valleyRiverZ(seg, f, x + 3) - terrain.valleyRiverZ(seg, f, x - 3)) / 6;
       const l = Math.hypot(1, sl);
       return [x, z, 1 / l, sl / l];

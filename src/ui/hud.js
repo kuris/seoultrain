@@ -51,12 +51,14 @@ export function createStationFinder({ layout, terrain, track }, trainLength = 12
   const leftBehind = trainLength + PLATFORM_HALF;
   let current = null;
   let before = NaN;
+  let reachedEnd = false;
   return function nextStation(sFront) {
     // Look again once the station is behind us, and whenever a camera move has carried the train somewhere else.
-    if (!current || current.s - sFront < -leftBehind || !(Math.abs(sFront - before) < 150)) {
+    if (!current || (!reachedEnd && current.s - sFront < -leftBehind) || !(Math.abs(sFront - before) < 150)) {
+      reachedEnd = false;
       // The search starts behind the engine, so a station stays on the board while the train runs through it.
       let seg = layout.nextOfType('town', track.zOfS(sFront) - leftBehind - 700);
-      for (;;) {
+      while (seg) {
         const plan = terrain.features(seg).plan;
         const s = track.sOfZ(plan.station.zc);
         if (s - sFront >= -leftBehind) {
@@ -65,8 +67,20 @@ export function createStationFinder({ layout, terrain, track }, trainLength = 12
         }
         seg = layout.nextOfType('town', seg.zc + 1);
       }
+      if (!seg) {
+        // Past the terminal station on a finite route: keep showing the last station cleanly.
+        const towns = layout.segments.filter((s) => s.type === 'town');
+        const last = towns[towns.length - 1];
+        if (last) {
+          const plan = terrain.features(last).plan;
+          const s = track.sOfZ(plan.station.zc);
+          current = { name: plan.name, s, leg: SHORTEST_LEG };
+          reachedEnd = true;
+        }
+      }
     }
     before = sFront;
+    if (!current) return { name: '', distance: 0, progress: 1 };
     const distance = current.s - sFront;
     return { name: current.name, distance, progress: Math.min(1, Math.max(0, 1 - distance / current.leg)) };
   };
@@ -88,10 +102,11 @@ const MARKUP = `
     <div><div class="gl-caps gl-phase"></div><div class="gl-weather"></div></div>
   </section>
   <section class="gl-station" aria-label="Next station">
-    <div class="gl-caps">이번 역 · Next station</div>
+    <div class="gl-caps gl-st-label">이번 역 · Next station</div>
     <div class="gl-name"></div>
     <div class="gl-approach"><i></i><b></b></div>
     <div class="gl-distance"></div>
+    <div class="gl-routemap" aria-label="Route map"></div>
   </section>
   <section class="gl-speed" aria-label="Train speed">
     <div class="gl-reading"><span class="gl-kmh"></span><span class="gl-caps">km/h</span></div>
@@ -115,9 +130,11 @@ const MARKUP = `
     <button type="button" class="gl-cam" data-shot="tunnel" data-tip="터널 출구 · 5">5 터널</button>
     <button type="button" class="gl-cam" data-shot="cab" data-tip="운전실 · C">C 운전실</button>
     <button type="button" class="gl-cam gl-dir" data-tip="감독 모드 · D">D 감독</button>
+    <span class="gl-sep" aria-hidden="true"></span>
+    <button type="button" class="gl-cam gl-route-btn" data-tip="노선 전환">1호선 용산→신길</button>
   </nav>`;
 
-export function createHud({ enabled, world, read, inCab, currentShot, currentWeather, isDirector, topSpeed, trainLength, sound, onGesture, onCycleTime, onCycleWeather, onSetWeather, onSelectShot, onToggleDirector }) {
+export function createHud({ enabled, world, read, inCab, currentShot, currentWeather, isDirector, topSpeed, trainLength, sound, onGesture, onCycleTime, onCycleWeather, onSetWeather, onSelectShot, onToggleDirector, onSwitchRoute }) {
   if (!enabled) return { update() {}, show() {}, setPhoto() {}, togglePhoto() {}, get photo() { return false; } };
 
   // The way into the cab and out again. It stands apart from the rest of the HUD, which waits a moment
@@ -148,9 +165,9 @@ export function createHud({ enabled, world, read, inCab, currentShot, currentWea
 
   const $ = (selector) => root.querySelector(selector);
   const el = {
-    time: $('.gl-time'), phase: $('.gl-phase'), weather: $('.gl-weather'), name: $('.gl-name'), distance: $('.gl-distance'),
-    approach: $('.gl-approach'), kmh: $('.gl-kmh'), gauge: $('.gl-gauge'), photo: $('.gl-photo'), sound: $('.gl-sound'),
-    tod: $('.gl-tod'), wx: $('.gl-wx'), sky: $('.gl-sky'), dir: $('.gl-dir'),
+    time: $('.gl-time'), phase: $('.gl-phase'), weather: $('.gl-weather'), stLabel: $('.gl-st-label'), name: $('.gl-name'), distance: $('.gl-distance'),
+    approach: $('.gl-approach'), routemap: $('.gl-routemap'), kmh: $('.gl-kmh'), gauge: $('.gl-gauge'), photo: $('.gl-photo'), sound: $('.gl-sound'),
+    tod: $('.gl-tod'), wx: $('.gl-wx'), sky: $('.gl-sky'), dir: $('.gl-dir'), routeBtn: $('.gl-route-btn'),
   };
   const camButtons = [...root.querySelectorAll('.gl-cam[data-shot]')];
   const wxButtons = [...root.querySelectorAll('.gl-wbtn[data-wx]')];
@@ -205,10 +222,24 @@ export function createHud({ enabled, world, read, inCab, currentShot, currentWea
     text('weather', weather);
     put('todTip', phase, (v) => { el.tod.dataset.tip = `시간대: ${v} · T`; });
     put('wxTip', ride.weatherName || '맑음', (v) => { el.wx.dataset.tip = `날씨: ${v} · F`; });
-    const station = nextStation(ride.sFront);
-    text('name', station.name);
-    text('distance', distanceText(station.distance));
-    put('progress', station.progress.toFixed(3), (v) => el.approach.style.setProperty('--at', v));
+    const isReal = world.route?.mode === 'real-route';
+    if (isReal && ride.routeStatus) {
+      text('stLabel', world.route.name);
+      text('name', ride.routeStatus.stationName);
+      text('distance', ride.routeStatus.distanceLabel);
+      put('progress', ride.routeStatus.progress.toFixed(3), (v) => el.approach.style.setProperty('--at', v));
+      put('routeMapKey', ride.routeStatus.mapKey, () => {
+        el.routemap.classList.add('show');
+        el.routemap.innerHTML = ride.routeStatus.stops.map((st, idx) =>
+          `${idx > 0 ? '<span class="seg"></span>' : ''}<span class="stop ${st.state}"><i></i>${st.name}</span>`
+        ).join('');
+      });
+    } else {
+      const station = nextStation(ride.sFront);
+      text('name', station.name);
+      text('distance', distanceText(station.distance));
+      put('progress', station.progress.toFixed(3), (v) => el.approach.style.setProperty('--at', v));
+    }
     const kmh = Math.round(ride.speed * 3.6);
     text('kmh', String(kmh));
     put('gauge', (ride.speed / topSpeed).toFixed(3), (v) => el.gauge.style.setProperty('--at', v));
@@ -252,6 +283,11 @@ export function createHud({ enabled, world, read, inCab, currentShot, currentWea
     press(btn, () => { onGesture(); onSelectShot?.(btn.dataset.shot); syncCams(); });
   }
   press(el.dir, () => { onGesture(); onToggleDirector?.(); syncCams(); });
+  const isRealRoute = world.route?.mode === 'real-route';
+  el.routeBtn.classList.toggle('real', isRealRoute);
+  el.routeBtn.textContent = isRealRoute ? '한강선 무한 모드' : '1호선 용산→신길';
+  el.routeBtn.dataset.tip = isRealRoute ? '기존 한강선 무한 주행으로 전환' : '실제 1호선(용산→노량진→대방→신길) 주행';
+  press(el.routeBtn, () => { onGesture(); onSwitchRoute?.(isRealRoute ? 'scenic' : 'line1-yongsan-singil'); });
 
   function syncCams() {
     const active = currentShot?.() || '';

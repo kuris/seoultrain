@@ -538,54 +538,71 @@ const ART_PX = {
   white: [940, 20, 40, 40],
 };
 
-function drawRouteMap(g, [x, y, w, h]) {
+const DEFAULT_STOPS = ['용산', '노량진', '대방', '신길'];
+
+function drawRouteMap(g, [x, y, w, h], info = {}) {
+  const stops = info.stops?.length ? info.stops : DEFAULT_STOPS;
+  const pos = Math.max(0, Math.min(stops.length - 1, info.trainPos ?? 0.5));
   g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
   g.fillStyle = '#f6f8fb'; g.fillRect(x, y, w, h);
   g.fillStyle = '#0052a4'; g.fillRect(x, y, w, 52);
   g.fillStyle = '#ffffff'; g.font = '800 22px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
   g.fillText('1호선 노선 안내 · LINE 1 ROUTE MAP', x + 18, y + 27);
-  // Han River blue band across middle
+  const x0 = x + 52, x1 = x + w - 52;
+  const riverX = x0 + (0.5 / Math.max(1, stops.length - 1)) * (x1 - x0);
   g.fillStyle = '#cbe3f8';
-  g.fillRect(x + w * 0.41, y + 52, 46, h - 52);
+  g.fillRect(riverX - 24, y + 52, 48, h - 52);
   g.fillStyle = '#4e8bc4'; g.font = '700 13px system-ui, sans-serif'; g.textAlign = 'center';
-  g.fillText('한강', x + w * 0.41 + 23, y + h - 22);
-  // Line 1 main route bar
+  g.fillText('한강', riverX, y + h - 22);
   const ly = y + 170;
-  g.strokeStyle = '#0052a4'; g.lineWidth = 14; g.lineCap = 'round';
-  g.beginPath(); g.moveTo(x + 28, ly); g.lineTo(x + w - 28, ly); g.stroke();
-  const stops = ['시청', '서울역', '남영', '용산', '노량진', '대방', '신길', '영등포', '신도림'];
+  g.strokeStyle = '#b9c8dc'; g.lineWidth = 14; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(x0, ly); g.lineTo(x1, ly); g.stroke();
+  const tx = x0 + (pos / Math.max(1, stops.length - 1)) * (x1 - x0);
+  g.strokeStyle = '#0052a4'; g.lineWidth = 14;
+  g.beginPath(); g.moveTo(x0, ly); g.lineTo(tx, ly); g.stroke();
   stops.forEach((st, i) => {
-    const sx = x + 34 + (i / (stops.length - 1)) * (w - 68);
-    g.beginPath(); g.arc(sx, ly, 9, 0, Math.PI * 2);
-    g.fillStyle = (st === '용산' || st === '노량진') ? '#ffb800' : '#ffffff';
+    const sx = x0 + (i / Math.max(1, stops.length - 1)) * (x1 - x0);
+    const passed = i <= pos + 0.02;
+    const isNext = Math.abs(i - Math.ceil(pos)) < 0.01;
+    g.beginPath(); g.arc(sx, ly, isNext ? 11 : 9, 0, Math.PI * 2);
+    g.fillStyle = isNext ? '#ffb800' : passed ? '#0052a4' : '#ffffff';
     g.fill();
     g.lineWidth = 3.5; g.strokeStyle = '#0052a4'; g.stroke();
-    g.fillStyle = '#182230'; g.font = '700 14px system-ui, sans-serif'; g.textAlign = 'center';
-    g.fillText(st, sx, ly + (i % 2 === 0 ? -24 : 28));
+    g.fillStyle = isNext ? '#003a75' : '#182230';
+    g.font = `${isNext ? '800' : '700'} 16px system-ui, sans-serif`; g.textAlign = 'center';
+    g.fillText(st, sx, ly + (i % 2 === 0 ? -26 : 30));
   });
+  g.beginPath(); g.arc(tx, ly, 7, 0, Math.PI * 2); g.fillStyle = '#ff3b30'; g.fill();
+  g.lineWidth = 2.5; g.strokeStyle = '#ffffff'; g.stroke();
   g.strokeStyle = '#cfd6e0'; g.lineWidth = 4; g.strokeRect(x + 2, y + 2, w - 4, h - 4);
   g.restore();
 }
 
-function drawLcdPid(g, [x, y, w, h]) {
+function drawLcdPid(g, [x, y, w, h], info = {}) {
+  const title = info.header || '이번 역 · THIS STATION';
+  const currentName = info.currentName || '노량진 · Noryangjin';
+  const tri = info.tri || ['용산', '노량진', '대방'];
+  const activeIdx = info.triActive ?? 1;
   g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
   g.fillStyle = '#0d1522'; g.fillRect(x, y, w, h);
   g.fillStyle = '#0052a4'; g.fillRect(x, y, w, 58);
   g.fillStyle = '#ffffff'; g.font = '800 22px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
-  g.fillText('이번 역 · THIS STATION', x + 20, y + 30);
+  g.fillText(title, x + 20, y + 30);
   g.textAlign = 'right'; g.fillStyle = '#8ec5ff'; g.font = '700 19px system-ui, sans-serif';
-  g.fillText('1호선 인천행', x + w - 20, y + 30);
+  g.fillText(info.dest || '1호선 신길행', x + w - 20, y + 30);
   g.textAlign = 'center';
-  g.fillStyle = '#ffffff'; g.font = '800 44px system-ui, sans-serif';
-  g.fillText('노량진 · Noryangjin', x + w / 2, y + 132);
-  // Progress arrow
+  g.fillStyle = '#ffffff'; g.font = '800 40px system-ui, sans-serif';
+  g.fillText(currentName, x + w / 2, y + 132);
   g.strokeStyle = '#0066cc'; g.lineWidth = 10;
   g.beginPath(); g.moveTo(x + 56, y + 218); g.lineTo(x + w - 56, y + 218); g.stroke();
-  for (const [sx, label, active] of [[x + 90, '용산', false], [x + w / 2, '노량진', true], [x + w - 90, '대방', false]]) {
+  const xs = [x + 90, x + w / 2, x + w - 90];
+  for (let i = 0; i < 3; i++) {
+    const sx = xs[i];
+    const active = i === activeIdx;
     g.beginPath(); g.arc(sx, y + 218, active ? 13 : 9, 0, Math.PI * 2);
-    g.fillStyle = active ? '#ffbe2e' : '#ffffff'; g.fill();
+    g.fillStyle = active ? '#ffbe2e' : i < activeIdx ? '#4ca3ff' : '#ffffff'; g.fill();
     g.fillStyle = active ? '#ffbe2e' : '#a8b8cc'; g.font = '700 18px system-ui, sans-serif';
-    g.fillText(label, sx, y + 256);
+    g.fillText(tri[i] || '', sx, y + 256);
   }
   g.strokeStyle = '#283446'; g.lineWidth = 6; g.strokeRect(x + 3, y + 3, w - 6, h - 6);
   g.restore();
@@ -637,15 +654,22 @@ function artAtlas() {
   }
   { const [x, y, w, h] = ART_PX.white; g.fillStyle = '#ffffff'; g.fillRect(x - 10, y - 10, w + 20, h + 20); }
   const rects = Object.fromEntries(Object.entries(ART_PX).map(([k, v]) => [k, uvRect(...ART)(v)]));
-  return { texture: toTexture(c), rects };
+  const texture = toTexture(c);
+  return { texture, rects, canvas: c, ctx: g };
 }
 
 export function createTrainTextures() {
+  const art = artAtlas();
   return {
     decals: decalAtlas(),
     wood: woodTexture(),
     inlay: inlayAtlas(),
     carpet: carpetTexture(),
-    art: artAtlas(),
+    art,
+    updateRouteDisplay(info) {
+      drawRouteMap(art.ctx, ART_PX.paintingA, info);
+      drawLcdPid(art.ctx, ART_PX.paintingB, info);
+      art.texture.needsUpdate = true;
+    },
   };
 }

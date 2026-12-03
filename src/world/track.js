@@ -6,9 +6,39 @@ import { LAYOUT_BEGIN_Z } from './config.js';
 const ARC_STEP = 1;
 const X_STEP = 2;
 
-export function createTrack(layout, noise) {
-  const rawX = (z) => 66 * noise.noise1(z / 1280, 3) + 15 * noise.noise1(z / 540, 8);
-  const rawY = (z) => 3.0 * noise.noise1(z / 1750, 12) + 0.9 * noise.noise1(z / 690, 19);
+function sampleWaypoints(wps, z, key) {
+  if (z <= wps[0].z) {
+    const slope = (wps[1][key] - wps[0][key]) / ((wps[1].z - wps[0].z) || 1);
+    return wps[0][key] + slope * (z - wps[0].z);
+  }
+  const last = wps.length - 1;
+  if (z >= wps[last].z) {
+    const slope = (wps[last][key] - wps[last - 1][key]) / ((wps[last].z - wps[last - 1].z) || 1);
+    return wps[last][key] + slope * (z - wps[last].z);
+  }
+  let lo = 0, hi = last - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (wps[mid].z <= z) lo = mid; else hi = mid - 1;
+  }
+  const p1 = wps[lo], p2 = wps[lo + 1];
+  const p0 = wps[Math.max(0, lo - 1)], p3 = wps[Math.min(last, lo + 2)];
+  const span = (p2.z - p1.z) || 1;
+  const t = (z - p1.z) / span;
+  const t2 = t * t, t3 = t2 * t;
+  const m1 = lo > 0 ? ((p2[key] - p0[key]) / ((p2.z - p0.z) || 1)) * span : (p2[key] - p1[key]);
+  const m2 = lo < last - 1 ? ((p3[key] - p1[key]) / ((p3.z - p1.z) || 1)) * span : (p2[key] - p1[key]);
+  return (2 * t3 - 3 * t2 + 1) * p1[key] + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * p2[key] + (t3 - t2) * m2;
+}
+
+export function createTrack(layout, noise, route = null) {
+  const isReal = route?.mode === 'real-route' && route.waypoints?.length >= 2;
+  const rawX = isReal
+    ? (z) => sampleWaypoints(route.waypoints, z, 'x')
+    : (z) => 66 * noise.noise1(z / 1280, 3) + 15 * noise.noise1(z / 540, 8);
+  const rawY = isReal
+    ? (z) => sampleWaypoints(route.waypoints, z, 'y')
+    : (z) => 3.0 * noise.noise1(z / 1750, 12) + 0.9 * noise.noise1(z / 690, 19);
 
   // Stations are straight and level; viaducts and river bridges are level.
   const flatCache = new Map();

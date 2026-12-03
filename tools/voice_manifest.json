@@ -1,0 +1,52 @@
+{
+  "project": "seoultrain",
+  "model": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-4bit",
+  "language": "Korean",
+  "voices": {
+    "metro_announcer_f": {
+      "instruct": "Warm, articulate Korean female subway announcer in her 30s, calm polite standard Seoul broadcast tone, clear diction.",
+      "seed": 3101
+    },
+    "driver_m": {
+      "instruct": "Steady, calm Korean male train driver in his 40s, composed official onboard announcement tone.",
+      "seed": 3102
+    }
+  },
+  "clips": [
+    {
+      "id": "dep_yongsan",
+      "voice": "metro_announcer_f",
+      "fx": "subway_pa",
+      "out": "src/assets/audio/voice/dep_yongsan.mp3",
+      "text": "우리 열차는 용산역을 출발하여 노량진, 대방, 신길 방면으로 운행하는 1호선 전동차입니다. 잠시 후 한강철교를 건너겠습니다."
+    },
+    {
+      "id": "bridge_hangang",
+      "voice": "driver_m",
+      "fx": "subway_pa",
+      "out": "src/assets/audio/voice/bridge_hangang.mp3",
+      "text": "승객 여러분, 우리 열차는 지금 한강철교를 건너고 있습니다. 창밖으로 펼쳐지는 한강과 여의도의 풍경을 감상하시기 바랍니다."
+    },
+    {
+      "id": "arr_noryangjin",
+      "voice": "metro_announcer_f",
+      "fx": "subway_pa",
+      "out": "src/assets/audio/voice/arr_noryangjin.mp3",
+      "text": "이번 역은 노량진, 노량진역입니다. 내리실 문은 오른쪽입니다. 9호선으로 갈아타실 손님께서는 이번 역에서 내리시기 바랍니다."
+    },
+    {
+      "id": "arr_daebang",
+      "voice": "metro_announcer_f",
+      "fx": "subway_pa",
+      "out": "src/assets/audio/voice/arr_daebang.mp3",
+      "text": "이번 역은 대방, 대방역입니다. 내리실 문은 왼쪽입니다. 신림선으로 갈아타실 손님께서는 이번 역에서 내리시기 바랍니다."
+    },
+    {
+      "id": "arr_singil",
+      "voice": "metro_announcer_f",
+      "fx": "subway_pa",
+      "out": "src/assets/audio/voice/arr_singil.mp3",
+      "text": "이번 역은 우리 열차의 종착역인 신길, 신길역입니다. 5호선으로 갈아타실 손님께서는 이번 역에서 내리시기 바랍니다. 안녕히 가십시오."
+    }
+  ]
+}

@@ -19,6 +19,15 @@ const BGM_URLS = Object.fromEntries(
   }),
 );
 
+// Automatically bundles Qwen3-TTS station/bridge PA announcements (src/assets/audio/voice/*.mp3).
+const voiceModules = import.meta.glob('../assets/audio/voice/*.mp3', { eager: true, import: 'default' });
+const VOICE_URLS = Object.fromEntries(
+  Object.entries(voiceModules).map(([path, url]) => {
+    const match = path.match(/([^/]+)\.mp3$/);
+    return [match ? match[1] : path, url];
+  }),
+);
+
 // Curated track pools for every weather × time-of-day combination (works in both Manual & Director modes)
 const COMBO_POOLS = {
   storm_night: ['rainy_jazz', 'rain', 'synthwave_night', 'orchestral_hope'],
@@ -203,8 +212,9 @@ export async function create(ctx) {
     }
 
     if (bgm.el) {
-      const target = level() * BGM_VOLUME;
-      bgm.vol += (target - bgm.vol) * (1 - Math.exp(-dt * 2.2));
+      const duck = voice.playing ? 0.36 : 1.0;
+      const target = level() * BGM_VOLUME * duck;
+      bgm.vol += (target - bgm.vol) * (1 - Math.exp(-dt * 2.6));
       bgm.el.volume = Math.max(0, Math.min(1, bgm.vol));
       if (target > 0.005 && bgm.el.paused && !document.hidden) bgm.el.play().catch(() => {});
     }
@@ -273,8 +283,24 @@ export async function create(ctx) {
     }
   });
 
+  const voice = { el: null, playing: false };
+  function playVoice(id) {
+    if (muted || document.hidden || !VOICE_URLS[id]) return false;
+    if (!bgm.unlocked && !bgm.gestureSeen) return false;
+    if (voice.el) { try { voice.el.pause(); voice.el.src = ''; } catch {} }
+    const a = new Audio(VOICE_URLS[id]);
+    a.volume = 0.88;
+    voice.el = a;
+    voice.playing = true;
+    a.addEventListener('ended', () => { if (voice.el === a) voice.playing = false; }, { once: true });
+    a.addEventListener('error', () => { if (voice.el === a) voice.playing = false; }, { once: true });
+    a.play().catch(() => { voice.playing = false; });
+    return true;
+  }
+
   return {
     start,
+    playVoice,
     update(frame) {
       updateBgm(frame);
       if (!engine || !audio || audio.state !== 'running') return;

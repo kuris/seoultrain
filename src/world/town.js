@@ -9,7 +9,7 @@ export function planTown(seg) {
   const zc = seg.town.z;
   const side = seg.side;
   const station = {
-    side, zc, platformLen: 92, platformInner: 2.35, platformOuter: 7.6,
+    side, zc, platformLen: seg.town.platformLen ?? 92, platformInner: 2.35, platformOuter: 7.6,
     building: { d: side * 12.4, z: zc - 6, length: 24, depth: 7.5 },
     waterTower: { d: -side * 8.5, z: zc + 58 },
     signalBox: { d: -side * 7.2, z: zc - 66 },
@@ -70,5 +70,12 @@ export function planTown(seg) {
   for (const s of streets) {
     for (let z = s.z0 + 10; z < s.z1; z += 34) lamps.push({ d: s.d + s.width / 2 + 0.6, z: z + r.range(-3, 3), kind: 'street' });
   }
-  return { name: seg.town.name, zc, side, station, streets, lanes, church, houses, lamps };
+  return {
+    name: seg.town.name,
+    stationId: seg.town.stationId ?? null,
+    code: seg.town.code ?? null,
+    style: seg.town.style ?? null,
+    urban: !!seg.town.urban,
+    zc, side, station, streets, lanes, church, houses, lamps,
+  };
 }

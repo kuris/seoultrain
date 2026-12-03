@@ -27,7 +27,7 @@ export function createStreamer(world, { workers = Math.max(2, Math.min(5, (navig
       pump();
     };
     worker.onerror = (event) => console.error('[streamer] worker error', event.message);
-    worker.postMessage({ type: 'init', seed: world.seed });
+    worker.postMessage({ type: 'init', seed: world.seed, routeId: world.route?.id || 'scenic' });
     pool.push(slot);
   }
 

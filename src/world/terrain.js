@@ -8,7 +8,8 @@ import { planTown } from './town.js';
 
 const SEGMENT_REACH = 720;
 
-export function createTerrain(layout, track, noise) {
+export function createTerrain(layout, track, noise, route = null) {
+  const isReal = route?.mode === 'real-route';
   const featureCache = new Map();
   const nearCache = new Map();
 
@@ -35,7 +36,7 @@ export function createTerrain(layout, track, noise) {
     } else if (seg.type === 'viaduct') {
       const v = seg.valley;
       const deckY = track.Y(v.z);
-      f = { zv: v.z, xv: track.X(v.z), half: v.half, depth: v.depth, phase: v.phase, amp: v.amp, deckY, floorY: deckY - v.depth };
+      f = { zv: v.z, xv: track.X(v.z), half: v.half, depth: v.depth, phase: v.phase, amp: v.amp, hanHalf: v.hanHalf ?? 110, deckY, floorY: deckY - v.depth };
       f.level = f.floorY - 0.5;
     } else if (seg.type === 'tunnel') {
       const t = seg.ridge;
@@ -76,6 +77,16 @@ export function createTerrain(layout, track, noise) {
   // ---- landforms ----
   function base(x, z, d, trackY, detail) {
     const ad = Math.abs(d);
+    if (isReal) {
+      let h = 3.6 + 1.4 * noise.fbm(x / 320, z / 320, detail ? 3 : 2);
+      const far = smoothstep(820, 2100, ad);
+      if (far > 0) {
+        const gate = smoothstep(-0.35, 0.4, noise.noise2(x / 1800 + 7, z / 1800 - 3));
+        const crest = noise.ridged(x / 900, z / 900, detail ? 4 : 3);
+        h += far * (14 + 210 * (crest > 0.46 ? 0.46 + (crest - 0.46) * 0.45 : crest) * gate);
+      }
+      return h;
+    }
     let h = trackY - 1.1;
     h += lerp(2.4, 31, smoothstep(30, 520, ad)) * noise.fbm(x / 290, z / 290, detail ? 4 : 3) * 1.5;
     h += lerp(0.8, 5.5, smoothstep(14, 280, ad)) * noise.fbm(x / 78 + 5.1, z / 78 - 2.7, detail ? 3 : 2) * 1.3;
@@ -122,7 +133,7 @@ export function createTerrain(layout, track, noise) {
           // Wide Han River channel under Hangang Railway Bridge.
           const coarse = smoothstep(120, 240, Math.abs(d));
           const dist = Math.abs(z - valleyRiverZ(seg, f, x)) / (1 + 0.35 * coarse);
-          const hanHalf = 110;
+          const hanHalf = f.hanHalf ?? 110;
           if (dist < hanHalf + 16 * coarse) {
             const bed = f.level - 2.4 + 3.4 * smoothstep(hanHalf - 16, hanHalf + 8, dist) + Math.max(0, dist - (hanHalf + 8)) * 0.9 * coarse;
             const k = 2.4 * coarse;
@@ -201,7 +212,7 @@ export function createTerrain(layout, track, noise) {
         if (hanging(centre + o)) centre += o;
         else if (hanging(centre - o)) centre -= o;
       }
-      f.span = scanSpan(centre, hanging, seg.type === 'viaduct' ? 340 : 70);
+      f.span = scanSpan(centre, hanging, seg.type === 'viaduct' ? Math.max(340, (f.half ?? 340) + 120) : 70);
     }
     return f.span;
   }
@@ -293,7 +304,9 @@ export function createTerrain(layout, track, noise) {
       } else if (seg.type === 'river') {
         if (Math.abs(x - track.X(z)) < 1150 && Math.abs(z - riverZ(seg, f, x)) < riverWidth(seg, f, x) + 6) return f.level;
       } else if (seg.type === 'viaduct') {
-        if (Math.abs(z - f.zv) < 640 && Math.abs(z - valleyRiverZ(seg, f, x)) < 116) return f.level;
+        const reachZ = Math.max(640, (f.half ?? 340) + 120);
+        const halfW = (f.hanHalf ?? 110) + 6;
+        if (Math.abs(z - f.zv) < reachZ && Math.abs(z - valleyRiverZ(seg, f, x)) < halfW) return f.level;
       }
     }
     return null;
@@ -381,6 +394,11 @@ export function createTerrain(layout, track, noise) {
   /** Tree cover 0..1 at a point. `slope` is rise/run. */
   function forestAt(x, z, h, slope, d, biome) {
     const ad = Math.abs(d);
+    if (isReal) {
+      const park = smoothstep(0.24, 0.48, noise.fbm(x / 180 + 2.1, z / 180 - 4.5, 2)) * 0.25;
+      const hills = smoothstep(800, 1400, ad) * smoothstep(-0.15, 0.25, noise.fbm(x / 420, z / 420, 2));
+      return saturate(Math.max(park * smoothstep(28, 70, ad), hills * 0.85));
+    }
     const patch = noise.fbm(x / 250 + 3.1, z / 250 - 8.2, 3);
     let f = smoothstep(0.13, 0.34, patch) * 0.62;
     if (biome.pine > 0) {
@@ -439,6 +457,24 @@ export function createTerrain(layout, track, noise) {
     const slope = Math.sqrt(Math.max(0, 1 - ny * ny)) / Math.max(0.05, ny);
     const n1 = noise.noise2(x / 37, z / 37);
     const n2 = noise.noise2(x / 9.5 + 40, z / 9.5);
+    if (isReal) {
+      w[0] = 0; w[1] = 0; w[2] = 0; w[3] = 0; e[0] = 0; e[1] = 0; e[2] = 0;
+      if (out.f) { out.f[0] = 0; out.f[1] = 0; }
+      mix3(c, COL.yard, COL.road, saturate(0.45 + n1 * 0.4));
+      const green = smoothstep(0.18, 0.45, n1) * smoothstep(16, 40, ad);
+      if (green > 0) { mix3(c, c, COL.garden, green * 0.55); w[0] = green * 0.4; }
+      const lineD = (ad < 20 && (lineStateAt(z).tunnel || lineStateAt(z).bridge)) ? 100 : ad;
+      const cinder = smoothstep(5.5, 3.2, lineD + n2 * 0.6);
+      if (cinder > 0) { mix3(c, c, COL.cinder, cinder); e[0] = cinder; }
+      const level = waterLevelAt(x, z);
+      if (level !== null) {
+        const wet = smoothstep(level + 2.2, level + 0.3, h);
+        if (wet > 0) { mix3(c, c, COL.sand, wet * 0.7); mix3(c, c, COL.mud, smoothstep(level + 0.1, level - 1.5, h)); e[1] = wet; w[0] *= 1 - wet; }
+      }
+      const shade = 1 + 0.08 * n1 + 0.05 * n2;
+      c[0] *= shade; c[1] *= shade; c[2] *= shade;
+      return forestAt(x, z, h, slope, d, biome);
+    }
     const fld = fieldAt(x, z);
     // Nobody ploughs the floor of the viaduct valley: out there it is all grazing and hay.
     const kind = biome.viaduct > 0.35 && (fld.kind === 3 || fld.kind === 2) ? (fld.kind === 3 ? 4 : 1) : fld.kind;

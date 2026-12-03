@@ -78,6 +78,17 @@
                                 letter-spacing: 0.03em; padding: 6px 9px; border-left: 1px solid var(--gl-gold); background: rgba(18, 11, 6, 0.7);
                                 opacity: 0; transform: translateY(3px); transition: opacity 0.18s ease, transform 0.18s ease; pointer-events: none; }
     .gl-buttons button:hover::after, .gl-buttons button:focus-visible::after { opacity: 1; transform: none; }
+    .gl-buttons button.gl-route-btn { border-color: rgba(76, 163, 255, 0.65); background: rgba(0, 52, 108, 0.55); }
+    .gl-buttons button.gl-route-btn.real { border-color: #4ca3ff; background: rgba(0, 82, 164, 0.68); color: #fff; }
+    .gl-routemap { display: none; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 7px; font-size: 11px; letter-spacing: 0.03em; color: rgba(246, 236, 218, 0.8); }
+    .gl-routemap.show { display: flex; }
+    .gl-routemap .stop { display: inline-flex; align-items: center; gap: 4px; opacity: 0.55; transition: opacity 0.25s ease, color 0.25s ease; }
+    .gl-routemap .stop i { width: 6px; height: 6px; border-radius: 50%; border: 1.5px solid #4ca3ff; background: transparent; display: inline-block; }
+    .gl-routemap .stop.done { opacity: 0.85; }
+    .gl-routemap .stop.done i { background: #4ca3ff; }
+    .gl-routemap .stop.next { opacity: 1; color: #fff; font-weight: 600; }
+    .gl-routemap .stop.next i { background: #ffd782; border-color: #ffd782; box-shadow: 0 0 6px #ffd782; }
+    .gl-routemap .seg { width: 14px; height: 1.5px; background: rgba(76, 163, 255, 0.45); }
 
     /* The cab key, above the two buttons: always there while the HUD is, drawn like the rest of it. */
     #gl-cabkey { position: fixed; left: var(--gl-edge); bottom: calc(var(--gl-edge) + 56px); display: flex; align-items: center; gap: 10px;

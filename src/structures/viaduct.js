@@ -12,7 +12,7 @@ const TRUSS_D = 3.88;
 const BAY_TARGET = 42.0;
 const SEAT_Y = -2.25;
 
-export function* buildViaduct({ helpers, materials }, seg, emit) {
+export function* buildViaduct({ helpers, materials, ctx }, seg, emit) {
   const { track, terrain } = helpers;
   const [a, b] = terrain.bridgeSpan(seg);
   const features = terrain.features(seg);
@@ -253,5 +253,5 @@ export function* buildViaduct({ helpers, materials }, seg, emit) {
   yield;
 
   // ---- Seoul Han River Landmarks & Riverside Skyline (여의도 63빌딩 · 파크원 · IFC · LG트윈 · 국회 · N서울타워 · 롯데타워 · 한강변 아파트)
-  yield* buildSeoulSkyline(kit, helpers, sA, sB, SEAT_Y, emit, zRef, materials);
+  yield* buildSeoulSkyline(kit, helpers, sA, sB, SEAT_Y, emit, zRef, materials, ctx?.world?.route ?? null);
 }

@@ -602,44 +602,46 @@ export function* buildStation({ helpers, materials, signs }, plan, zRef, emit, p
   }
   yield;
 
-  // ---- level crossing ----
-  const cz = st.crossingZ;
-  setHorizon(w, helpers.horizonTan(X(cz), track.Y(cz) + 1, cz));
-  const roadHalf = 2.5;
-  // timber baulks between and beside the rails, leaving the flangeways open
-  for (const [da, db] of [[-0.64, 0.64], [-3.3, -0.87], [0.87, 3.3]]) {
-    const planks = Math.round((db - da) / 0.27);
-    for (let i = 0; i < planks; i++) {
-      const a = da + ((db - da) * i) / planks, b = da + ((db - da) * (i + 1)) / planks - 0.02;
-      paint(w, KIND.TIMBER, i % 3 === 0 ? 0x52463a : 0x463a2e);
-      const q = (d, y, z) => P(d, y, z);
-      w.hexa([q(a, -0.2, cz - roadHalf), q(b, -0.2, cz - roadHalf), q(b, -0.2, cz + roadHalf), q(a, -0.2, cz + roadHalf)],
-        [q(a, -0.012, cz - roadHalf), q(b, -0.012, cz - roadHalf), q(b, -0.012, cz + roadHalf), q(a, -0.012, cz + roadHalf)], { bottom: true });
+  // ---- level crossing (skip on urban Seoul metro routes) ----
+  if (!plan.urban) {
+    const cz = st.crossingZ;
+    setHorizon(w, helpers.horizonTan(X(cz), track.Y(cz) + 1, cz));
+    const roadHalf = 2.5;
+    // timber baulks between and beside the rails, leaving the flangeways open
+    for (const [da, db] of [[-0.64, 0.64], [-3.3, -0.87], [0.87, 3.3]]) {
+      const planks = Math.round((db - da) / 0.27);
+      for (let i = 0; i < planks; i++) {
+        const a = da + ((db - da) * i) / planks, b = da + ((db - da) * (i + 1)) / planks - 0.02;
+        paint(w, KIND.TIMBER, i % 3 === 0 ? 0x52463a : 0x463a2e);
+        const q = (d, y, z) => P(d, y, z);
+        w.hexa([q(a, -0.2, cz - roadHalf), q(b, -0.2, cz - roadHalf), q(b, -0.2, cz + roadHalf), q(a, -0.2, cz + roadHalf)],
+          [q(a, -0.012, cz - roadHalf), q(b, -0.012, cz - roadHalf), q(b, -0.012, cz + roadHalf), q(a, -0.012, cz + roadHalf)], { bottom: true });
+      }
     }
-  }
-  // road ramps down to the lane on either side
-  for (const s of [-1, 1]) {
-    const levels = [3.3, 4.3, 5.8, 7.6, 9.6];
-    for (let i = 0; i < levels.length - 1; i++) {
-      const height = (d, k) => (k === 0 ? -0.025 : k === levels.length - 1 ? groundRel(s * d, cz) + 0.02 : Math.max(groundRel(s * d, cz) + 0.06, -0.03 - (d - 3.3) * 0.13));
-      const ya = height(levels[i], i), yb = height(levels[i + 1], i + 1);
-      paint(w, KIND.GRAVEL, 0x9a8a6e);
-      w.quad(P(s * levels[i], ya, cz - roadHalf), P(s * levels[i], ya, cz + roadHalf), P(s * levels[i + 1], yb, cz + roadHalf), P(s * levels[i + 1], yb, cz - roadHalf), [0, 1, 0]);
-      for (const e of [-1, 1]) w.quad(P(s * levels[i], -0.9, cz + e * roadHalf), P(s * levels[i + 1], -0.9, cz + e * roadHalf), P(s * levels[i + 1], yb, cz + e * roadHalf), P(s * levels[i], ya, cz + e * roadHalf), [0, 0, e]);
+    // road ramps down to the lane on either side
+    for (const s of [-1, 1]) {
+      const levels = [3.3, 4.3, 5.8, 7.6, 9.6];
+      for (let i = 0; i < levels.length - 1; i++) {
+        const height = (d, k) => (k === 0 ? -0.025 : k === levels.length - 1 ? groundRel(s * d, cz) + 0.02 : Math.max(groundRel(s * d, cz) + 0.06, -0.03 - (d - 3.3) * 0.13));
+        const ya = height(levels[i], i), yb = height(levels[i + 1], i + 1);
+        paint(w, KIND.GRAVEL, 0x9a8a6e);
+        w.quad(P(s * levels[i], ya, cz - roadHalf), P(s * levels[i], ya, cz + roadHalf), P(s * levels[i + 1], yb, cz + roadHalf), P(s * levels[i + 1], yb, cz - roadHalf), [0, 1, 0]);
+        for (const e of [-1, 1]) w.quad(P(s * levels[i], -0.9, cz + e * roadHalf), P(s * levels[i + 1], -0.9, cz + e * roadHalf), P(s * levels[i + 1], yb, cz + e * roadHalf), P(s * levels[i], ya, cz + e * roadHalf), [0, 0, e]);
+      }
+      const gx = X(cz) + s * 3.85;
+      writeGate(w, gx, track.Y(cz) - 0.1, cz - roadHalf + 0.05 - zRef, cz + roadHalf - 0.05 - zRef);
+      writeLamp(w, X(cz) + s * 4.6, track.Y(cz) - 0.45, cz - s * (roadHalf + 0.9) - zRef, 2.7);
+      pools.push({ x: X(cz) + s * 4.6, y: track.Y(cz) - 0.02, z: cz - s * (roadHalf + 0.9) - zRef, r: 3.0, flat: true });
     }
-    const gx = X(cz) + s * 3.85;
-    writeGate(w, gx, track.Y(cz) - 0.1, cz - roadHalf + 0.05 - zRef, cz + roadHalf - 0.05 - zRef);
-    writeLamp(w, X(cz) + s * 4.6, track.Y(cz) - 0.45, cz - s * (roadHalf + 0.9) - zRef, 2.7);
-    pools.push({ x: X(cz) + s * 4.6, y: track.Y(cz) - 0.02, z: cz - s * (roadHalf + 0.9) - zRef, r: 3.0, flat: true });
+    // the crossing keeper's hut
+    place(S * 6.9, cz + 5.6, (ww) => {
+      paint(ww, KIND.BRICK, 0x93513a);
+      walls(ww, 0, 0, 2.6, 3.0, -0.8, 2.35);
+      window_(ww, wallFrame(-S * 1.3, 0, 0, -S * Math.PI / 2), 0, 0.95, 0.9, 1.0, { id: 66, style: 'small' });
+      door(ww, wallFrame(0, 0, -1.5, Math.PI), 0, 0, 0.85, 1.85, { id: 67, colour: IRON_GREEN, mode: 0, fanlight: false });
+      const ridge = gableRoof(ww, { cx: 0, cz: 0, sx: 2.6, sz: 3.0, eaves: 2.35, pitch: 40 * DEG, axis: 'z', over: 0.25, verge: 0.22, mode: 0, gable: { kind: KIND.BRICK, colour: 0x93513a }, finial: true, gutter: false });
+      chimney(ww, 0.6, ridge - 0.35, 0.7, { width: 0.45, depth: 0.45, height: 0.75, pots: 1 });
+    });
   }
-  // the crossing keeper's hut
-  place(S * 6.9, cz + 5.6, (ww) => {
-    paint(ww, KIND.BRICK, 0x93513a);
-    walls(ww, 0, 0, 2.6, 3.0, -0.8, 2.35);
-    window_(ww, wallFrame(-S * 1.3, 0, 0, -S * Math.PI / 2), 0, 0.95, 0.9, 1.0, { id: 66, style: 'small' });
-    door(ww, wallFrame(0, 0, -1.5, Math.PI), 0, 0, 0.85, 1.85, { id: 67, colour: IRON_GREEN, mode: 0, fanlight: false });
-    const ridge = gableRoof(ww, { cx: 0, cz: 0, sx: 2.6, sz: 3.0, eaves: 2.35, pitch: 40 * DEG, axis: 'z', over: 0.25, verge: 0.22, mode: 0, gable: { kind: KIND.BRICK, colour: 0x93513a }, finial: true, gutter: false });
-    chimney(ww, 0.6, ridge - 0.35, 0.7, { width: 0.45, depth: 0.45, height: 0.75, pots: 1 });
-  });
   emit(w.geometry(), materials.built, zRef, { cast: true, name: 'station-yard' });
 }

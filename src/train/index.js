@@ -309,12 +309,69 @@ export async function create(ctx) {
     furnitureShadow.visible = nearInterior && !frame.interior;
   }
 
+  let lastDisplayAt = -1;
+  let lastDisplayKey = '';
+  function updateInteriorDisplay(frame) {
+    if (!nearInterior) return;
+    if (!frame.jumped && frame.time - lastDisplayAt < 0.45) return;
+    lastDisplayAt = frame.time;
+    const z = track.zOfS(frame.sFront);
+    const route = world.route;
+    if (route?.mode === 'real-route' && route.stations?.length) {
+      const sts = route.stations;
+      let pos = 0;
+      for (let i = 0; i < sts.length - 1; i++) {
+        if (z >= sts[i].z && z <= sts[i + 1].z) {
+          pos = i + clamp((z - sts[i].z) / Math.max(1, sts[i + 1].z - sts[i].z), 0, 1);
+          break;
+        }
+        if (z > sts[i + 1].z) pos = i + 1;
+      }
+      const nextIdx = Math.min(sts.length - 1, Math.max(0, Math.ceil(pos - 0.02)));
+      const curSt = sts[nextIdx];
+      const dist = curSt.z - z;
+      const atStation = Math.abs(dist) < 48 || (frame.speed < 0.5 && Math.abs(dist) < 75);
+      const header = atStation ? '이번 역 · THIS STATION' : '다음 역 · NEXT STATION';
+      const midIdx = clamp(nextIdx, 1, Math.max(1, sts.length - 2));
+      const tri = [sts[midIdx - 1]?.name || '', sts[midIdx]?.name || '', sts[midIdx + 1]?.name || ''];
+      const triActive = nextIdx < midIdx ? 0 : nextIdx > midIdx ? 2 : 1;
+      const key = `${pos.toFixed(2)}|${curSt.name}|${atStation ? 1 : 0}`;
+      if (key === lastDisplayKey && !frame.jumped) return;
+      lastDisplayKey = key;
+      textures.updateRouteDisplay({
+        stops: sts.map((s) => s.name),
+        trainPos: pos,
+        header,
+        dest: '1호선 신길행',
+        currentName: `${curSt.name} · ${curSt.nameEn}`,
+        tri,
+        triActive,
+      });
+    } else {
+      const seg = world.layout.nextOfType('town', z - 60);
+      const stName = seg?.town?.name || '서울 · Seoul';
+      const key = `scenic|${stName}`;
+      if (key === lastDisplayKey && !frame.jumped) return;
+      lastDisplayKey = key;
+      textures.updateRouteDisplay({
+        stops: ['용산', '노량진', '대방', '신길'],
+        trainPos: 1.0,
+        header: '다음 역 · NEXT STATION',
+        dest: '1호선 한강선',
+        currentName: stName,
+        tri: ['용산', stName.split(' ')[0], '영등포'],
+        triActive: 1,
+      });
+    }
+  }
+
   function update(frame) {
     if (frame.jumped) snap = true;
     placeVehicles(frame);
     animate(frame);
     lights(frame);
     detail(frame);
+    updateInteriorDisplay(frame);
     snap = false;
   }
 

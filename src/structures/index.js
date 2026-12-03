@@ -11,6 +11,7 @@ import { buildRiverBridge } from './riverbridge.js';
 import { buildTunnel } from './tunnel.js';
 import { createTownBuilder } from './town.js';
 import { createLineside } from './lineside.js';
+import { buildUrbanCorridor } from './urban-corridor.js';
 import { clearSites } from './terrainfix.js';
 import {
   SUN_DIR_XZ, TREE, TREE_STRIDE, TREE_TYPES, GROUND_COLS, GROUND_ROWS, GROUND_HALF_D, GROUND_ROW_STEP,
@@ -216,7 +217,7 @@ export async function create(ctx) {
   }
 
   const town = createTownBuilder(shared);
-  const builders = { viaduct: buildViaduct, river: buildRiverBridge, tunnel: buildTunnel, town: town.build };
+  const builders = { viaduct: buildViaduct, river: buildRiverBridge, tunnel: buildTunnel, town: town.build, fields: buildUrbanCorridor };
   const lineside = createLineside(shared, town.prefabs);
 
   const cab = new THREE.Vector3(), head = new THREE.Vector3();
@@ -361,6 +362,7 @@ export async function create(ctx) {
       lineside.remove(index);
     },
     addSegment(seg) {
+      if (seg.type === 'fields' && !seg.urban) return;
       const builder = builders[seg.type];
       if (!builder) return;
       const record = { seg, meshes: [], disposers: [], nightMeshes: [] };

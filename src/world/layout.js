@@ -38,7 +38,36 @@ const STATIONS = [
   '옥수 · Oksu',
 ];
 
-export function createLayout(seed) {
+export function createLayout(seed, route = null) {
+  if (route?.mode === 'real-route') {
+    const segments = route.segments;
+    function indexAt(z) {
+      let lo = 0, hi = segments.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (segments[mid].z0 <= z) lo = mid; else hi = mid - 1;
+      }
+      return lo;
+    }
+    return {
+      segments,
+      ensure() {},
+      segmentAt(z) { return segments[indexAt(z)]; },
+      inRange(a, b) {
+        const out = [];
+        for (let i = indexAt(Math.max(a, route.beginZ)); i < segments.length && segments[i].z0 <= b; i++) out.push(segments[i]);
+        return out;
+      },
+      nextOfType(type, z) {
+        for (let i = Math.max(0, indexAt(z)); i < segments.length; i++) {
+          const s = segments[i];
+          if (s.type === type && s.zc > z) return s;
+        }
+        return null;
+      },
+    };
+  }
+
   const segments = [];
   const rng = new Rng(hash32(seed, 77));
   let nextZ = LAYOUT_BEGIN_Z;
