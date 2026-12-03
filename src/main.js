@@ -260,6 +260,7 @@ async function boot() {
     }
     for (const m of moduleList) m.update?.(frame);
     precipitation.update(frame);
+    controls?.syncMoveUI?.();
     atmosphere.follow(cameraTrue, camera, canvas.height);
     atmosphere.update(dt, curEnv, state.envDirty);
     state.envDirty = false;

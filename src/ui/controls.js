@@ -73,8 +73,9 @@ export function createControls({ element, hud, onGesture, onSelect, onCab, onDir
 
   function syncMoveUI() {
     if (!hud) return;
-    const showJoy = isTouchDevice && !!isInterior?.() && !isDirector() && !isPhoto?.();
+    const showJoy = isTouchDevice && !isDirector() && !isPhoto?.();
     joy.classList.toggle('show', showJoy);
+    joy.setAttribute('aria-label', isInterior?.() ? '객실 이동 조이스틱' : '열차 가감속 조이스틱');
     if (!showJoy && joyPointerId !== null) resetJoystick();
   }
 
@@ -160,10 +161,11 @@ export function createControls({ element, hud, onGesture, onSelect, onCab, onDir
   if (hud) setTimeout(() => reveal('수동 모드', 7, true), 1400);
 
   return {
-    /** -1..1 throttle from W/S (disabled in interior view so W/S walks instead). */
+    /** -1..1 throttle from W/S and mobile joystick Y-axis (disabled in interior view so W/S & joystick walk instead). */
     get throttle() {
       if (isInterior?.()) return 0;
-      return (held.has('KeyW') ? 1 : 0) - (held.has('KeyS') ? 1 : 0);
+      const kt = (held.has('KeyW') ? 1 : 0) - (held.has('KeyS') ? 1 : 0);
+      return Math.max(-1, Math.min(1, kt + joyMove.forward));
     },
     /** Interior walking axes from WASD, arrow keys, and mobile virtual joystick. */
     get move() {
