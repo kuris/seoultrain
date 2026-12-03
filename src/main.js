@@ -175,6 +175,7 @@ async function boot() {
     dwelling: false,
     dwellLeft: 0,
     finished: false,
+    cruiseSpeed: CRUISE,
     visited: new Set(),
     announced: new Set(),
   };
@@ -246,6 +247,7 @@ async function boot() {
       routeCtrl.dwelling = false;
       routeCtrl.finished = false;
       state.speed = clamp(state.speed + throttle * 7.5 * dt, 0, MAX_SPEED);
+      routeCtrl.cruiseSpeed = state.speed;
     } else if (isRealRoute && !state.manualDrive) {
       if (routeCtrl.finished) {
         state.speed = 0;
@@ -255,6 +257,7 @@ async function boot() {
         if (routeCtrl.dwellLeft <= 0) {
           routeCtrl.dwelling = false;
           routeCtrl.targetIdx = Math.min(routeStations.length - 1, routeCtrl.targetIdx + 1);
+          if (routeCtrl.cruiseSpeed < 4) routeCtrl.cruiseSpeed = CRUISE;
         }
       } else {
         const st = routeStations[routeCtrl.targetIdx];
@@ -270,14 +273,14 @@ async function boot() {
               routeCtrl.dwelling = true;
               routeCtrl.dwellLeft = st.dwellSec || 5;
             }
-          } else if (!routeCtrl.visited.has(st.id) && dist > 2.2 && dist < 280) {
-            const targetV = clamp(Math.sqrt(2 * 0.72 * dist), 1.6, CRUISE);
+          } else if (!routeCtrl.visited.has(st.id) && dist > 2.2 && dist < 280 && routeCtrl.cruiseSpeed > 0.1) {
+            const targetV = clamp(Math.sqrt(2 * 0.72 * dist), 1.6, routeCtrl.cruiseSpeed);
             state.speed += (targetV - state.speed) * (1 - Math.exp(-dt * 2.5));
           } else if (st.terminal && dist <= 0) {
             state.speed = 0;
             routeCtrl.finished = true;
           } else {
-            state.speed += (CRUISE - state.speed) * (1 - Math.exp(-dt * 1.1));
+            state.speed += (routeCtrl.cruiseSpeed - state.speed) * (1 - Math.exp(-dt * 1.1));
           }
         }
       }

@@ -1,5 +1,5 @@
 // Keyboard, mouse, touch, mobile virtual joystick, and the short on-screen label. Director mode and ?hud=0 show nothing at all.
-const HINT = 'C 운전실 · D 감독 모드 · 1–5 카메라 · WASD/방향키 객실 이동 · T 시간대 · F 날씨 · H 사진 · M 소리 · ? 도움말';
+const HINT = 'C 운전실 · D 감독 모드 · 1–5 카메라 · WASD/방향키 가감속·이동 · T 시간대 · F 날씨 · H 사진 · M 소리 · ? 도움말';
 const SHOT_KEYS = { Digit1: 'drone', Digit2: 'trackside', Digit3: 'bridge', Digit4: 'interior', Digit5: 'tunnel' };
 const SHOT_NAMES = { drone: '1  드론 뷰', trackside: '2  선로변', bridge: '3  한강철교', interior: '4  객실 창가', tunnel: '5  터널 출구' };
 const MOVE_KEYS = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
@@ -116,7 +116,11 @@ export function createControls({ element, hud, onGesture, onSelect, onCab, onDir
       held.add(e.code);
       return;
     }
-    if (e.code === 'KeyW' || e.code === 'KeyS') { held.add(e.code); return; }
+    if (e.code === 'KeyW' || e.code === 'KeyS' || e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+      if (e.code.startsWith('Arrow')) e.preventDefault();
+      held.add(e.code);
+      return;
+    }
     if (e.repeat) return;
     // C goes into the driver's cab, and from the cab back out to the drone. `onCab` says where it is headed.
     if (e.code === 'KeyC') { onLeavePhoto?.(); const into = onCab(); syncDirector(); reveal(into ? '운전실' : SHOT_NAMES.drone); }
@@ -167,10 +171,10 @@ export function createControls({ element, hud, onGesture, onSelect, onCab, onDir
   if (hud) setTimeout(() => reveal('수동 모드', 7, true), 1400);
 
   return {
-    /** -1..1 throttle from W/S and mobile joystick Y-axis (disabled in interior view so W/S & joystick walk instead). */
+    /** -1..1 throttle from W/S, Up/Down arrows, and mobile joystick Y-axis (disabled in interior view). */
     get throttle() {
       if (isInterior?.()) return 0;
-      const kt = (held.has('KeyW') ? 1 : 0) - (held.has('KeyS') ? 1 : 0);
+      const kt = (held.has('KeyW') || held.has('ArrowUp') ? 1 : 0) - (held.has('KeyS') || held.has('ArrowDown') ? 1 : 0);
       return Math.max(-1, Math.min(1, kt + joyMove.forward));
     },
     /** Interior walking axes from WASD, arrow keys, and mobile virtual joystick. */

@@ -608,9 +608,9 @@ export function buildWater(world, segIndex) {
     const reach = 1450;
     const halfW = (f.hanHalf ?? 110) + 14;
     const nu = Math.ceil((reach * 2) / 6);
-    grid(nu, 10, (i, j) => {
+    grid(nu, 8, (i, j) => {
       const x = f.xv - reach + (reach * 2 * i) / nu;
-      const z = terrain.valleyRiverZ(seg, f, x) + ((j / 10) * 2 - 1) * halfW;
+      const z = terrain.valleyRiverZ(seg, f, x) + ((j / 8) * 2 - 1) * halfW;
       const sl = (terrain.valleyRiverZ(seg, f, x + 3) - terrain.valleyRiverZ(seg, f, x - 3)) / 6;
       const l = Math.hypot(1, sl);
       return [x, z, 1 / l, sl / l];
