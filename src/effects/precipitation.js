@@ -501,9 +501,13 @@ export function createPrecipitation({ consist } = {}) {
       if (clipNearAndTrace(frontPts, cam, frame.originZ || 0)) any = true;
 
       // Exact left & right cab side window openings on inner cab wall (x = ±1.30, z = 7.63..8.25, y = 2.11..2.85)
+      // plus the corner opening between the cab side wall (z = 9.05) and the sloped front windshield (u = ±0.76)
       for (const s of [-1, 1]) {
         const x = s * 1.30;
         addQuad(0, x, 2.11, 7.63, x, 2.11, 8.25, x, 2.85, 8.25, x, 2.85, 7.63);
+        const botFront = nosePoint(s * 0.76, 0.338, 0.015);
+        const topFront = nosePoint(s * 0.76, 0.726, 0.015);
+        addQuad(0, x, 1.98, 9.05, botFront[0], botFront[1], botFront[2], topFront[0], topFront[1], topFront[2], x, 3.50, 9.05);
       }
     } else {
       // Exact interior window openings above blue seat backrests (y0 = 2.255, y1 = 2.975, x = ±1.308)
@@ -527,7 +531,14 @@ export function createPrecipitation({ consist } = {}) {
     ctx.clearRect(0, 0, width, height);
 
     const isCab = frame.shotId === 'cab';
-    const interior = !!frame.interior || isCab;
+    let interior = !!frame.interior || isCab;
+    if (interior && !isCab && frame.camera && consist) {
+      const car = consist.vehicles[CAMERA_COACH];
+      _v.copy(frame.cameraTrue || frame.camera.position);
+      if (!frame.cameraTrue) _v.z += (frame.originZ || 0);
+      _v.sub(car.position).applyQuaternion(car.quaternion.clone().invert());
+      interior = Math.abs(_v.x) <= COACH.halfWidth + 0.05 && Math.abs(_v.z) <= COACH.bodyHalfLength + 0.15 && _v.y >= 1.0 && _v.y <= 4.05;
+    }
     // In exterior shots (like 'tunnel' exit where camera stands outside), only suppress if the camera itself is inside a bore
     const inTunnel = interior ? (frame.tunnelFactor > 0.35 || !!frame.trainInTunnel) : (frame.tunnelFactor > 0.35);
     const lamps = frame.params?.lamps ?? 0;
@@ -550,20 +561,61 @@ export function createPrecipitation({ consist } = {}) {
     if (mode === 'rain') {
       if (interior) drawWindowRain(dt, speed, inTunnel, lamps, false, isCab);
       else drawExteriorRain(dt, speed, inTunnel, lamps, false);
-    } else if (mode === 'storm') {
+    } else if (mode === 'storm' || mode === 'thunder') {
+      const isThunder = mode === 'thunder';
       if (interior) drawWindowRain(dt, speed, inTunnel, lamps, true, isCab);
       else drawExteriorRain(dt, speed, inTunnel, lamps, true);
-      drawWind(dt, speed * 1.25, interior, inTunnel, lamps);
+      drawWind(dt, speed * (isThunder ? 1.4 : 1.25), interior, inTunnel, lamps);
       if (!inTunnel) {
         nextFlash -= dt;
         if (nextFlash <= 0) {
-          lightning = 0.65 + Math.random() * 0.35;
-          nextFlash = 2.8 + Math.random() * 5.2;
+          lightning = isThunder ? 1.0 : (0.65 + Math.random() * 0.35);
+          nextFlash = isThunder ? (1.2 + Math.random() * 2.6) : (2.8 + Math.random() * 5.2);
+          if (isThunder) {
+            const x0 = width * (0.15 + Math.random() * 0.7);
+            const y0 = height * (0.02 + Math.random() * 0.12);
+            const yEnd = height * (0.45 + Math.random() * 0.25);
+            const segs = 10;
+            const pts = [{ x: x0, y: y0 }];
+            for (let s = 1; s <= segs; s++) {
+              const prev = pts[s - 1];
+              pts.push({ x: prev.x + (Math.random() - 0.5) * 44 * dpr, y: y0 + ((yEnd - y0) * s) / segs });
+            }
+            const branchIdx = 3 + Math.floor(Math.random() * 4);
+            const branchStart = pts[branchIdx];
+            const branch = [branchStart];
+            for (let b = 1; b <= 4; b++) {
+              const prev = branch[b - 1];
+              branch.push({ x: prev.x + (Math.random() < 0.5 ? -1 : 1) * (18 + Math.random() * 24) * dpr, y: prev.y + (22 + Math.random() * 18) * dpr });
+            }
+            lastFrame._bolt = { pts, branch, alpha: 1.0 };
+          }
+        }
+        if (isThunder && lastFrame._bolt && lastFrame._bolt.alpha > 0.03) {
+          const bolt = lastFrame._bolt;
+          ctx.save();
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          const strokeBolt = (pts, w, a) => {
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+            ctx.strokeStyle = `rgba(210, 230, 255, ${a * 0.45})`;
+            ctx.lineWidth = w * 3.5;
+            ctx.stroke();
+            ctx.strokeStyle = `rgba(255, 255, 255, ${a})`;
+            ctx.lineWidth = w;
+            ctx.stroke();
+          };
+          strokeBolt(bolt.pts, 2.6 * dpr, bolt.alpha);
+          strokeBolt(bolt.branch, 1.5 * dpr, bolt.alpha * 0.8);
+          ctx.restore();
+          bolt.alpha *= Math.exp(-dt * 11);
         }
         if (lightning > 0.01) {
-          ctx.fillStyle = `rgba(218, 232, 255, ${lightning * (interior ? 0.28 : 0.38)})`;
+          ctx.fillStyle = `rgba(218, 232, 255, ${lightning * (interior ? (isThunder ? 0.42 : 0.28) : (isThunder ? 0.52 : 0.38))})`;
           ctx.fillRect(0, 0, width, height);
-          lightning *= Math.exp(-dt * 9);
+          lightning *= Math.exp(-dt * (isThunder ? 7.5 : 9));
         }
       }
     } else if (mode === 'wind') {
@@ -577,19 +629,19 @@ export function createPrecipitation({ consist } = {}) {
   return {
     setMode(nextMode) {
       mode = nextMode;
-      const active = mode === 'rain' || mode === 'wind' || mode === 'storm' || mode === 'snow';
+      const active = mode === 'rain' || mode === 'wind' || mode === 'storm' || mode === 'thunder' || mode === 'snow';
       canvas.style.display = active ? 'block' : 'none';
       canvas.style.opacity = '1';
       if (!active) {
         ctx.clearRect(0, 0, width, height);
       } else {
-        if (mode === 'storm') { lightning = 0.75; nextFlash = 2.5; }
+        if (mode === 'storm' || mode === 'thunder') { lightning = mode === 'thunder' ? 1.0 : 0.75; nextFlash = mode === 'thunder' ? 0.2 : 2.5; }
         renderFrame(lastFrame);
       }
     },
     update(frame) {
       lastFrame = frame;
-      if (mode !== 'rain' && mode !== 'wind' && mode !== 'storm' && mode !== 'snow') return;
+      if (mode !== 'rain' && mode !== 'wind' && mode !== 'storm' && mode !== 'thunder' && mode !== 'snow') return;
       renderFrame(frame);
     },
   };

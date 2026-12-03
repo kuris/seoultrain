@@ -107,6 +107,7 @@ async function boot() {
     { id: 'wind', label: '바람', cloudAmount: 0.72, fogMul: 1.15, valleyMul: 1.1, sunMul: 0.82, hemiMul: 1.08, glowMul: 0.9 },
     { id: 'rain', label: '비', cloudAmount: 0.94, fogMul: 2.1, valleyMul: 2.3, sunMul: 0.28, hemiMul: 1.3, glowMul: 0.35 },
     { id: 'storm', label: '폭풍우', cloudAmount: 0.99, fogMul: 2.6, valleyMul: 2.9, sunMul: 0.16, hemiMul: 1.15, glowMul: 0.22 },
+    { id: 'thunder', label: '뇌우·번개', cloudAmount: 1.0, fogMul: 2.8, valleyMul: 3.1, sunMul: 0.12, hemiMul: 1.05, glowMul: 0.18 },
     { id: 'snow', label: '눈', cloudAmount: 0.90, fogMul: 2.4, valleyMul: 2.5, sunMul: 0.42, hemiMul: 1.45, glowMul: 0.5 },
   ];
   let weatherIdx = 0;
@@ -171,6 +172,7 @@ async function boot() {
     ...st, idx, s: track.sOfZ(st.z),
   })) : [];
   const routeCtrl = {
+    dir: 1,
     targetIdx: 1,
     dwelling: false,
     dwellLeft: 0,
@@ -179,6 +181,7 @@ async function boot() {
     visited: new Set(),
     announced: new Set(),
   };
+  const activeStations = () => (routeCtrl.dir === 1 ? routeStations : [...routeStations].reverse());
 
   const state = {
     sFront: track.sOfZ(initialZ), speed: isRealRoute ? 10 : CRUISE, time: 0, timeScale: 1, manualDrive: false,
@@ -199,7 +202,7 @@ async function boot() {
   // Director (screensaver) mode: cycle through all weathers and all times of day across cuts
   let dirStep = 0;
   let dirTimeIdx = 0;
-  const dirWeatherOrder = ['clear', 'misty', 'rain', 'wind', 'cloudy', 'storm', 'overcast', 'snow'];
+  const dirWeatherOrder = ['clear', 'misty', 'rain', 'wind', 'cloudy', 'storm', 'thunder', 'overcast', 'snow'];
   let dirWeatherIdx = 0;
 
   cameraman.on('cut', (id) => {
@@ -237,17 +240,23 @@ async function boot() {
   function step(dt) {
     state.time += dt;
     const throttle = controls?.throttle ?? 0;
+    const sts = isRealRoute ? activeStations() : routeStations;
+    const dir = routeCtrl.dir;
     if (isRealRoute) {
-      while (routeCtrl.targetIdx < routeStations.length - 1 && state.sFront > routeStations[routeCtrl.targetIdx].s + 2.5) {
-        routeCtrl.visited.add(routeStations[routeCtrl.targetIdx].id);
+      while (routeCtrl.targetIdx < sts.length - 1 && (sts[routeCtrl.targetIdx].s - state.sFront) * dir < -2.5) {
+        routeCtrl.visited.add(sts[routeCtrl.targetIdx].id);
         routeCtrl.targetIdx++;
       }
     }
     if (throttle) {
-      routeCtrl.dwelling = false;
-      routeCtrl.finished = false;
-      state.speed = clamp(state.speed + throttle * 7.5 * dt, 0, MAX_SPEED);
-      routeCtrl.cruiseSpeed = state.speed;
+      if (isRealRoute && routeCtrl.finished) {
+        state.speed = 0;
+        if (throttle > 0) controls?.reveal?.('종착역 도착 · 아래 "반대 방향 운행" 버튼을 눌러주세요', 2.5);
+      } else {
+        routeCtrl.dwelling = false;
+        state.speed = clamp(state.speed + throttle * 7.5 * dt, 0, MAX_SPEED);
+        routeCtrl.cruiseSpeed = state.speed;
+      }
     } else if (isRealRoute && !state.manualDrive) {
       if (routeCtrl.finished) {
         state.speed = 0;
@@ -256,18 +265,19 @@ async function boot() {
         routeCtrl.dwellLeft -= dt;
         if (routeCtrl.dwellLeft <= 0) {
           routeCtrl.dwelling = false;
-          routeCtrl.targetIdx = Math.min(routeStations.length - 1, routeCtrl.targetIdx + 1);
+          routeCtrl.targetIdx = Math.min(sts.length - 1, routeCtrl.targetIdx + 1);
           if (routeCtrl.cruiseSpeed < 4) routeCtrl.cruiseSpeed = CRUISE;
         }
       } else {
-        const st = routeStations[routeCtrl.targetIdx];
+        const st = sts[routeCtrl.targetIdx];
         if (st) {
-          const dist = st.s - state.sFront;
+          const isLast = routeCtrl.targetIdx === sts.length - 1;
+          const dist = (st.s - state.sFront) * dir;
           if (!routeCtrl.visited.has(st.id) && dist >= -2.5 && dist <= 2.2) {
             routeCtrl.visited.add(st.id);
             state.sFront = st.s;
             state.speed = 0;
-            if (st.terminal) {
+            if (isLast) {
               routeCtrl.finished = true;
             } else {
               routeCtrl.dwelling = true;
@@ -276,7 +286,7 @@ async function boot() {
           } else if (!routeCtrl.visited.has(st.id) && dist > 2.2 && dist < 280 && routeCtrl.cruiseSpeed > 0.1) {
             const targetV = clamp(Math.sqrt(2 * 0.72 * dist), 1.6, routeCtrl.cruiseSpeed);
             state.speed += (targetV - state.speed) * (1 - Math.exp(-dt * 2.5));
-          } else if (st.terminal && dist <= 0) {
+          } else if (isLast && dist <= 0) {
             state.speed = 0;
             routeCtrl.finished = true;
           } else {
@@ -287,9 +297,9 @@ async function boot() {
     }
 
     cameraman.update(camContext(), dt);
-    state.sFront += state.speed * dt;
+    state.sFront += dir * state.speed * dt;
 
-    if (isRealRoute && !state.manualDrive) {
+    if (isRealRoute && !state.manualDrive && dir === 1) {
       const zNow = track.zOfS(state.sFront);
       const say = (id) => {
         if (!routeCtrl.announced.has(id) && modules.audio?.playVoice?.(id)) {
@@ -302,7 +312,7 @@ async function boot() {
       if (zNow > routeStations[2].z - 260 && zNow < routeStations[2].z - 10) say('arr_daebang');
       if (zNow > routeStations[3].z - 260 && zNow < routeStations[3].z - 10) say('arr_singil');
     }
-    consist.update(state.sFront, state.time, state.speed);
+    consist.update(state.sFront, state.time, state.speed, dir);
     const trainZ = consist.vehicles[0].position.z;
     origin.update(trainZ);
 
@@ -526,6 +536,7 @@ async function boot() {
     trainLength: consist.length,
     onGesture: () => audio.start?.(),
     onCycleTime: cycleTime,
+    onSetTime: (t) => { tod.set(t); state.envDirty = true; },
     onCycleWeather: cycleWeather,
     onSetWeather: setWeather,
     onSelectShot: (id) => { cameraman.select(camContext(), id); quotes?.setDirector(false); controls.syncDirector(); },
@@ -540,13 +551,30 @@ async function boot() {
       else u.searchParams.set('route', nextId);
       location.href = u.toString();
     },
+    onReverseRoute: () => {
+      if (!isRealRoute || !routeCtrl.finished) return;
+      routeCtrl.dir = -routeCtrl.dir;
+      const sts = activeStations();
+      state.sFront = sts[0].s;
+      routeCtrl.targetIdx = 1;
+      routeCtrl.dwelling = false;
+      routeCtrl.finished = false;
+      routeCtrl.visited = new Set([sts[0].id]);
+      routeCtrl.announced = new Set();
+      routeCtrl.cruiseSpeed = CRUISE;
+      state.speed = 8;
+      consist.update(state.sFront, state.time, state.speed, routeCtrl.dir);
+      state.jumped = true;
+      controls?.reveal(routeCtrl.dir === -1 ? '신길 → 용산 반대 방향 출발' : '용산 → 신길 운행 출발', 2.6);
+    },
     read: () => {
       let routeStatus = null;
       if (isRealRoute) {
-        const st = routeStations[routeCtrl.targetIdx] || routeStations[routeStations.length - 1];
-        const prev = routeStations[Math.max(0, routeCtrl.targetIdx - 1)];
-        const dist = Math.max(0, st.s - state.sFront);
-        const leg = Math.max(1, st.s - prev.s);
+        const sts = activeStations();
+        const st = sts[routeCtrl.targetIdx] || sts[sts.length - 1];
+        const prev = sts[Math.max(0, routeCtrl.targetIdx - 1)];
+        const dist = Math.max(0, (st.s - state.sFront) * routeCtrl.dir);
+        const leg = Math.max(1, Math.abs(st.s - prev.s));
         const progress = routeCtrl.finished ? 1 : routeCtrl.dwelling ? 1 : clamp(1 - dist / leg, 0, 1);
         const distanceLabel = routeCtrl.finished
           ? '종착역 도착 완료'
@@ -555,7 +583,7 @@ async function boot() {
             : dist < 40 ? `${st.name}역 진입 중`
               : dist < 995 ? `${Math.round(dist / 10) * 10} m`
                 : `${(dist / 1000).toFixed(1)} km`;
-        const stops = routeStations.map((s, idx) => ({
+        const stops = sts.map((s, idx) => ({
           name: s.name,
           state: idx < routeCtrl.targetIdx || routeCtrl.finished ? 'done' : idx === routeCtrl.targetIdx ? 'next' : '',
         }));
@@ -564,7 +592,9 @@ async function boot() {
           distanceLabel,
           progress,
           stops,
-          mapKey: stops.map((s) => `${s.name}:${s.state}`).join('|'),
+          finished: routeCtrl.finished,
+          dir: routeCtrl.dir,
+          mapKey: `${routeCtrl.dir}|` + stops.map((s) => `${s.name}:${s.state}`).join('|'),
         };
       }
       return {

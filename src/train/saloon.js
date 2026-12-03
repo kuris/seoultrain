@@ -362,8 +362,6 @@ export function buildSaloon(ctx, textures, materials) {
     sheet(-WALL, -0.44, FLOOR, top, wallPanel(0.95));
     sheet(0.44, WALL, FLOOR, top, wallPanel(0.95));
     sheet(-0.44, 0.44, 3.16, top, wallPanel(0.98));
-    // Dark recessed gangway vestibule behind the glass door
-    bk.matte.add(slab(-0.46, 0.46, FLOOR, 3.18, z + e * 0.04, z + e * 0.12), paint([0.08, 0.09, 0.11], 0.7));
 
     // Stainless automatic sliding gangway door frame & tempered glass panel
     bk.metal.add(slab(-0.46, -0.41, FLOOR, 3.18, z - e * 0.025, z + e * 0.02), stainless);

@@ -97,9 +97,12 @@ const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name
 
 const MARKUP = `
   <section class="gl-sky" aria-label="Time and weather">
-    <div class="gl-time"></div>
-    <div class="gl-rule-v"></div>
-    <div><div class="gl-caps gl-phase"></div><div class="gl-weather"></div></div>
+    <div class="gl-sky-row">
+      <div class="gl-time"></div>
+      <div class="gl-rule-v"></div>
+      <div><div class="gl-caps gl-phase"></div><div class="gl-weather"></div></div>
+    </div>
+    <div class="gl-sky-slider"><input type="range" class="gl-time-slider" min="0" max="1" step="0.002" value="0.1" aria-label="시간대 슬라이더" /></div>
   </section>
   <section class="gl-station" aria-label="Next station">
     <div class="gl-caps gl-st-label">이번 역 · Next station</div>
@@ -121,6 +124,7 @@ const MARKUP = `
     <button type="button" class="gl-cam gl-wbtn" data-wx="rain" data-tip="비">비</button>
     <button type="button" class="gl-cam gl-wbtn" data-wx="wind" data-tip="바람">바람</button>
     <button type="button" class="gl-cam gl-wbtn" data-wx="storm" data-tip="폭풍우">폭풍우</button>
+    <button type="button" class="gl-cam gl-wbtn" data-wx="thunder" data-tip="뇌우·번개">뇌우·번개</button>
     <button type="button" class="gl-cam gl-wbtn" data-wx="snow" data-tip="눈">눈</button>
     <span class="gl-sep" aria-hidden="true"></span>
     <button type="button" class="gl-cam" data-shot="drone" data-tip="드론 뷰 · 1">1 드론</button>
@@ -132,9 +136,10 @@ const MARKUP = `
     <button type="button" class="gl-cam gl-dir" data-tip="감독 모드 · D">D 감독</button>
     <span class="gl-sep" aria-hidden="true"></span>
     <button type="button" class="gl-cam gl-route-btn" data-tip="노선 전환">1호선 용산→신길</button>
+    <button type="button" class="gl-cam gl-reverse-btn" disabled data-tip="종착역 도착 후 반대 방향 운행">반대 방향 운행</button>
   </nav>`;
 
-export function createHud({ enabled, world, read, inCab, currentShot, currentWeather, isDirector, topSpeed, trainLength, sound, onGesture, onCycleTime, onCycleWeather, onSetWeather, onSelectShot, onToggleDirector, onSwitchRoute }) {
+export function createHud({ enabled, world, read, inCab, currentShot, currentWeather, isDirector, topSpeed, trainLength, sound, onGesture, onCycleTime, onSetTime, onCycleWeather, onSetWeather, onSelectShot, onToggleDirector, onSwitchRoute, onReverseRoute }) {
   if (!enabled) return { update() {}, show() {}, setPhoto() {}, togglePhoto() {}, get photo() { return false; } };
 
   // The way into the cab and out again. It stands apart from the rest of the HUD, which waits a moment
@@ -167,7 +172,7 @@ export function createHud({ enabled, world, read, inCab, currentShot, currentWea
   const el = {
     time: $('.gl-time'), phase: $('.gl-phase'), weather: $('.gl-weather'), stLabel: $('.gl-st-label'), name: $('.gl-name'), distance: $('.gl-distance'),
     approach: $('.gl-approach'), routemap: $('.gl-routemap'), kmh: $('.gl-kmh'), gauge: $('.gl-gauge'), photo: $('.gl-photo'), sound: $('.gl-sound'),
-    tod: $('.gl-tod'), wx: $('.gl-wx'), sky: $('.gl-sky'), dir: $('.gl-dir'), routeBtn: $('.gl-route-btn'),
+    tod: $('.gl-tod'), wx: $('.gl-wx'), sky: $('.gl-sky'), timeSlider: $('.gl-time-slider'), dir: $('.gl-dir'), routeBtn: $('.gl-route-btn'), reverseBtn: $('.gl-reverse-btn'),
   };
   const camButtons = [...root.querySelectorAll('.gl-cam[data-shot]')];
   const wxButtons = [...root.querySelectorAll('.gl-wbtn[data-wx]')];
@@ -222,6 +227,7 @@ export function createHud({ enabled, world, read, inCab, currentShot, currentWea
     text('weather', weather);
     put('todTip', phase, (v) => { el.tod.dataset.tip = `시간대: ${v} · T`; });
     put('wxTip', ride.weatherName || '맑음', (v) => { el.wx.dataset.tip = `날씨: ${v} · F`; });
+    if (!draggingTime) el.timeSlider.value = String(ride.t);
     const isReal = world.route?.mode === 'real-route';
     if (isReal && ride.routeStatus) {
       text('stLabel', world.route.name);
@@ -234,6 +240,13 @@ export function createHud({ enabled, world, read, inCab, currentShot, currentWea
           `${idx > 0 ? '<span class="seg"></span>' : ''}<span class="stop ${st.state}"><i></i>${st.name}</span>`
         ).join('');
       });
+      const fin = !!ride.routeStatus.finished;
+      el.reverseBtn.classList.add('show');
+      el.reverseBtn.disabled = !fin;
+      el.reverseBtn.classList.toggle('ready', fin);
+      const revLabel = ride.routeStatus.dir === -1 ? '용산→신길 운행' : '신길→용산 반대운행';
+      if (el.reverseBtn.textContent !== revLabel) el.reverseBtn.textContent = revLabel;
+      el.reverseBtn.dataset.tip = fin ? '클릭하여 반대 방향으로 회차 운행' : '종착역 도착 후 활성화됩니다';
     } else {
       const station = nextStation(ride.sFront);
       text('name', station.name);
@@ -272,6 +285,14 @@ export function createHud({ enabled, world, read, inCab, currentShot, currentWea
       if (e.detail > 0) button.blur();
     });
   };
+  let draggingTime = false;
+  el.timeSlider.addEventListener('pointerdown', (e) => { e.stopPropagation(); draggingTime = true; onGesture(); });
+  addEventListener('pointerup', () => { draggingTime = false; });
+  el.timeSlider.addEventListener('input', () => {
+    onGesture();
+    onSetTime?.(Number(el.timeSlider.value));
+    refresh();
+  });
   press(el.photo, () => { onGesture(); setPhoto(true); });
   press(el.sound, () => { sound.toggle(); syncSound(); });
   press(el.tod, () => { onGesture(); onCycleTime?.(); refresh(); });
@@ -288,6 +309,7 @@ export function createHud({ enabled, world, read, inCab, currentShot, currentWea
   el.routeBtn.textContent = isRealRoute ? '한강선 무한 모드' : '1호선 용산→신길';
   el.routeBtn.dataset.tip = isRealRoute ? '기존 한강선 무한 주행으로 전환' : '실제 1호선(용산→노량진→대방→신길) 주행';
   press(el.routeBtn, () => { onGesture(); onSwitchRoute?.(isRealRoute ? 'scenic' : 'line1-yongsan-singil'); });
+  press(el.reverseBtn, () => { onGesture(); onReverseRoute?.(); refresh(); });
 
   function syncCams() {
     const active = currentShot?.() || '';

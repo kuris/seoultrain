@@ -94,7 +94,8 @@ function addGangwayEnd(B, e) {
   for (let k = 0; k <= 8; k++) { const y = BOTTOM + ((CANTRAIL - BOTTOM) * k) / 8; outline.push([sideX(y), y]); }
   for (let i = 0; i < ROOF_PROFILE.length; i++) { const p = roofPoint(i, END); if (p[1] > CANTRAIL + 0.005) outline.push([p[0], p[1]]); }
   for (let k = 8; k >= 0; k--) { const y = BOTTOM + ((CANTRAIL - BOTTOM) * k) / 8; outline.push([-sideX(y), y]); }
-  B.add(polygon(outline, [], (x, y) => [x, y, e * END], [0, 0, e]), PAINT.cream);
+  const doorHole = [[-0.41, BOTTOM + 0.12], [-0.41, 3.14], [0.41, 3.14], [0.41, BOTTOM + 0.12]];
+  B.add(polygon(outline, [doorHole], (x, y) => [x, y, e * END], [0, 0, e]), PAINT.cream);
   // Modern full-height accordion gangway bellows (연결막)
   const folds = 6;
   const loop = (i) => {
@@ -545,7 +546,7 @@ export function buildCoachShadow(openings) {
   }, roof.length - 1, 1, (x) => [x * 0.4, 1, 0]));
   b.add(slab(-1.3, 1.3, 1.16, 1.2, -9.8, 9.8));
   for (const e of [1, -1]) {
-    b.add(polygon([[-1.34, 1.2], [1.34, 1.2], [1.34, 3.4], [0.8, 3.75], [-0.8, 3.75], [-1.34, 3.4]], [], (x, y) => [x, y, e * 9.78], [0, 0, e]));
+    b.add(polygon([[-1.34, 1.2], [1.34, 1.2], [1.34, 3.4], [0.8, 3.75], [-0.8, 3.75], [-1.34, 3.4]], [[[-0.41, 1.28], [-0.41, 3.14], [0.41, 3.14], [0.41, 1.28]]], (x, y) => [x, y, e * 9.78], [0, 0, e]));
     b.add(slab(-0.62, 0.62, 1.3, 3.28, e * 9.8, e * 10.08));
   }
   return b.build();

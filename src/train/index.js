@@ -232,15 +232,16 @@ export async function create(ctx) {
 
   function animate(frame) {
     const s = frame.sFront;
+    const dir = consist.dir ?? 1;
     let bogie = 0, wheel = 0;
     const wheelAngle = (s / COACH_WHEEL_RADIUS) % (Math.PI * 2);
     let horizon = 0, lamps = 0, open = 0;
     for (const index of allIndices) {
       const v = consist.vehicles[index];
       for (const pivot of [v.pivotFront, v.pivotRear]) {
-        track.frameAt(s - v.front - pivot, frameOut);
-        basisZ.set(frameOut.tx, frameOut.ty, frameOut.tz);
-        basisX.set(frameOut.sx, 0, frameOut.sz);
+        track.frameAt(s - dir * (v.front + pivot), frameOut);
+        basisZ.set(dir * frameOut.tx, dir * frameOut.ty, dir * frameOut.tz);
+        basisX.set(dir * frameOut.sx, 0, dir * frameOut.sz);
         basisY.crossVectors(basisZ, basisX).normalize();
         matrix.makeBasis(basisX, basisY, basisZ).setPosition(frameOut.x, frameOut.y, frameOut.z - frame.originZ);
         coachBogies.setMatrixAt(bogie++, matrix);
@@ -318,31 +319,35 @@ export async function create(ctx) {
     const z = track.zOfS(frame.sFront);
     const route = world.route;
     if (route?.mode === 'real-route' && route.stations?.length) {
-      const sts = route.stations;
+      const dir = consist.dir ?? 1;
+      const sts = dir === 1 ? route.stations : [...route.stations].reverse();
       let pos = 0;
       for (let i = 0; i < sts.length - 1; i++) {
-        if (z >= sts[i].z && z <= sts[i + 1].z) {
-          pos = i + clamp((z - sts[i].z) / Math.max(1, sts[i + 1].z - sts[i].z), 0, 1);
+        const a = sts[i].z * dir;
+        const b = sts[i + 1].z * dir;
+        const cz = z * dir;
+        if (cz >= a && cz <= b) {
+          pos = i + clamp((cz - a) / Math.max(1, b - a), 0, 1);
           break;
         }
-        if (z > sts[i + 1].z) pos = i + 1;
+        if (cz > b) pos = i + 1;
       }
       const nextIdx = Math.min(sts.length - 1, Math.max(0, Math.ceil(pos - 0.02)));
       const curSt = sts[nextIdx];
-      const dist = curSt.z - z;
+      const dist = (curSt.z - z) * dir;
       const atStation = Math.abs(dist) < 48 || (frame.speed < 0.5 && Math.abs(dist) < 75);
       const header = atStation ? '이번 역 · THIS STATION' : '다음 역 · NEXT STATION';
       const midIdx = clamp(nextIdx, 1, Math.max(1, sts.length - 2));
       const tri = [sts[midIdx - 1]?.name || '', sts[midIdx]?.name || '', sts[midIdx + 1]?.name || ''];
       const triActive = nextIdx < midIdx ? 0 : nextIdx > midIdx ? 2 : 1;
-      const key = `${pos.toFixed(2)}|${curSt.name}|${atStation ? 1 : 0}`;
+      const key = `${dir}|${pos.toFixed(2)}|${curSt.name}|${atStation ? 1 : 0}`;
       if (key === lastDisplayKey && !frame.jumped) return;
       lastDisplayKey = key;
       textures.updateRouteDisplay({
         stops: sts.map((s) => s.name),
         trainPos: pos,
         header,
-        dest: '1호선 신길행',
+        dest: dir === 1 ? '1호선 신길행' : '1호선 용산행',
         currentName: `${curSt.name} · ${curSt.nameEn}`,
         tri,
         triActive,

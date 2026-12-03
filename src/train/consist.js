@@ -76,12 +76,16 @@ export function createConsist(track) {
   const up = new THREE.Vector3(0, 1, 0);
   const rollAxis = new THREE.Vector3(0, 0, 1);
 
+  const f = {};
+  let direction = 1;
+
   /** Place every vehicle for a train whose front buffer is at arc length `sFront`. */
-  function update(sFront, time, speed) {
+  function update(sFront, time, speed, dir = 1) {
+    direction = dir;
     const life = Math.min(1, speed / 14);
     for (const v of vehicles) {
-      track.frameAt(sFront - v.front - v.pivotFront, a);
-      track.frameAt(sFront - v.front - v.pivotRear, b);
+      track.frameAt(sFront - dir * (v.front + v.pivotFront), a);
+      track.frameAt(sFront - dir * (v.front + v.pivotRear), b);
       const t = (v.length / 2 - v.pivotFront) / (v.pivotRear - v.pivotFront);
       v.position.set(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
       z.set(a.x - b.x, a.y - b.y, a.z - b.z).normalize();
@@ -107,12 +111,11 @@ export function createConsist(track) {
     return out.set(lx, ly, lz).applyQuaternion(v.quaternion).add(v.position);
   }
 
-  const f = {};
   /** World position `back` metres behind the front buffer, offset sideways (+x side) and up from the rail. */
   function pointAlong(sFront, back, lateral, height, out = new THREE.Vector3()) {
-    track.frameAt(sFront - back, f);
-    return out.set(f.x + f.sx * lateral, f.y + height, f.z + f.sz * lateral);
+    track.frameAt(sFront - direction * back, f);
+    return out.set(f.x + direction * f.sx * lateral, f.y + height, f.z + direction * f.sz * lateral);
   }
 
-  return { vehicles, update, localToWorld, pointAlong, length: TRAIN_LENGTH };
+  return { vehicles, update, localToWorld, pointAlong, get dir() { return direction; }, length: TRAIN_LENGTH };
 }
