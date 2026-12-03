@@ -24,7 +24,7 @@ export function createReflection(ctx) {
   const base = node.reflector;
   base.getVirtualCamera(camera).layers.disable(LAYER.NO_REFLECT);   // skips water, grass, particles, interiors
 
-  const state = { enabled: false, forced: false, renders: 0, allowed: true };
+  const state = { enabled: false, forced: false, renders: 0, allowed: false };
   const renderMirror = base.updateBefore.bind(base);
   // Haze in the mirrored pass: the virtual camera sits below the water, so the valley mist would be
   // integrated through a mirrored path that dips deep under it (and a high drone or viaduct view would get a
