@@ -61,34 +61,65 @@ export async function create(ctx) {
   // Optional BGM player (for YuE2 tracks generated via tools/generate_bgm.py)
   let bgmEl = null;
   let bgmKey = null;
+  let bgmMood = null;
   let bgmVol = 0;
+
+  const MOOD_POOLS = {
+    rain: ['rain', 'rainy_jazz', 'classical_piano', 'lofi_cafe'],
+    snow: ['snow', 'ambient_dawn', 'classical_piano', 'orchestral_hope'],
+    night: ['night', 'jazz_lounge', 'synthwave_night', 'citypop_drive', 'lofi_cafe'],
+    golden: ['golden', 'bossa_sunset', 'acoustic_folk', 'citypop_drive', 'orchestral_hope', 'ambient_dawn'],
+  };
 
   const level = () => (muted || document.hidden ? 0 : 1);
 
-  function pickBgmKey(frame) {
+  function pickMood(frame) {
     const w = frame?.weather;
-    if ((w === 'rain' || w === 'storm') && BGM_URLS.rain) return 'rain';
-    if (w === 'snow' && BGM_URLS.snow) return 'snow';
-    if ((frame?.params?.lamps ?? 0) > 0.45 && BGM_URLS.night) return 'night';
-    return BGM_URLS.golden ? 'golden' : Object.keys(BGM_URLS)[0] ?? null;
+    if (w === 'rain' || w === 'storm') return 'rain';
+    if (w === 'snow') return 'snow';
+    if ((frame?.params?.lamps ?? 0) > 0.45) return 'night';
+    return 'golden';
+  }
+
+  function pickBgmKey(mood, excludeKey = null) {
+    const allKeys = Object.keys(BGM_URLS);
+    if (!allKeys.length) return null;
+    const pool = (MOOD_POOLS[mood] || allKeys).filter((k) => BGM_URLS[k]);
+    const candidates = pool.length ? pool : allKeys;
+    const filtered = candidates.length > 1 && excludeKey ? candidates.filter((k) => k !== excludeKey) : candidates;
+    return filtered[Math.floor(Math.random() * filtered.length)] ?? candidates[0];
+  }
+
+  function startTrack(key) {
+    if (!key || !BGM_URLS[key]) return;
+    if (bgmEl) {
+      try { bgmEl.pause(); bgmEl.src = ''; } catch {}
+    }
+    bgmKey = key;
+    bgmVol = 0;
+    const a = new Audio(BGM_URLS[key]);
+    a.loop = Object.keys(BGM_URLS).length <= 1;
+    a.volume = 0;
+    a.addEventListener('ended', () => {
+      if (bgmEl !== a) return;
+      const next = pickBgmKey(bgmMood || 'golden', bgmKey);
+      if (next) startTrack(next);
+    }, { once: true });
+    bgmEl = a;
+    a.play().catch(() => {});
   }
 
   function updateBgm(frame) {
     if (!audio || audio.state !== 'running') return;
-    const desired = pickBgmKey(frame);
-    if (!desired || !BGM_URLS[desired]) return;
-
-    if (desired !== bgmKey) {
-      if (bgmEl) {
-        try { bgmEl.pause(); bgmEl.src = ''; } catch {}
+    const mood = pickMood(frame);
+    if (!bgmKey || mood !== bgmMood) {
+      bgmMood = mood;
+      const pool = MOOD_POOLS[mood] || [];
+      // Keep playing if current track already fits the new mood; otherwise pick a fresh matching track
+      if (!bgmKey || !pool.includes(bgmKey)) {
+        const next = pickBgmKey(mood, bgmKey);
+        if (next) startTrack(next);
       }
-      bgmKey = desired;
-      bgmVol = 0;
-      const a = new Audio(BGM_URLS[desired]);
-      a.loop = true;
-      a.volume = 0;
-      bgmEl = a;
-      a.play().catch(() => {});
     }
 
     if (bgmEl) {

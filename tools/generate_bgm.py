@@ -2,6 +2,7 @@
 """
 YuE Studio (yue2_worker.py) 기반 한강선 · 서울 1호선 BGM 일괄 생성 스크립트
 - night_series/nighthospital/tools/generate_music.py와 동일한 워커 프로토콜 사용
+- 이미 존재하는 MP3는 건너뛰고 새 트랙만 생성 (--force 시 전체 재생성)
 - 생성된 MP3는 src/assets/audio/bgm_*.mp3 로 저장됨
 """
 import argparse
@@ -16,6 +17,7 @@ YUE_PYTHON = "/Users/mywellplus_release/Library/Application Support/YuE Studio/e
 YUE_WORKER = "/Users/mywellplus_release/Library/Application Support/YuE Studio/src/tools/yue2_worker.py"
 
 TRACKS = [
+    # 기본 4곡
     {
         "id": "bgm_golden",
         "out": "src/assets/audio/bgm_golden.mp3",
@@ -39,6 +41,67 @@ TRACKS = [
         "out": "src/assets/audio/bgm_snow.mp3",
         "seed": 5104,
         "style": "pure instrumental, no vocals, no singing, no speech, serene winter night music box and felt piano, warm ambient strings, peaceful snowy city evening",
+    },
+    # 추가 10가지 다양한 스타일
+    {
+        "id": "bgm_lofi_cafe",
+        "out": "src/assets/audio/bgm_lofi_cafe.mp3",
+        "seed": 5201,
+        "style": "pure instrumental, no vocals, no singing, no speech, cozy lo-fi hip hop beats, mellow Rhodes chords, dusty vinyl crackle, soft boom bap drums, warm bassline, relaxing evening commute",
+    },
+    {
+        "id": "bgm_bossa_sunset",
+        "out": "src/assets/audio/bgm_bossa_sunset.mp3",
+        "seed": 5202,
+        "style": "pure instrumental, no vocals, no singing, no speech, warm acoustic nylon guitar bossa nova, gentle brushed shaker percussion, soft upright bass, breezy riverside sunset",
+    },
+    {
+        "id": "bgm_jazz_lounge",
+        "out": "src/assets/audio/bgm_jazz_lounge.mp3",
+        "seed": 5203,
+        "style": "pure instrumental, no vocals, no singing, no speech, smooth late night jazz trio, expressive acoustic piano, walking double bass, soft brush drums, intimate city lounge",
+    },
+    {
+        "id": "bgm_ambient_dawn",
+        "out": "src/assets/audio/bgm_ambient_dawn.mp3",
+        "seed": 5204,
+        "style": "pure instrumental, no vocals, no singing, no speech, ethereal ambient synth pads, delicate harp arpeggios, shimmering atmospheric textures, peaceful morning mist over river",
+    },
+    {
+        "id": "bgm_citypop_drive",
+        "out": "src/assets/audio/bgm_citypop_drive.mp3",
+        "seed": 5205,
+        "style": "pure instrumental, no vocals, no singing, no speech, 1980s Japanese and Korean city pop instrumental, warm analog synths, clean chorus electric guitar, groovy slap bass, nostalgic neon",
+    },
+    {
+        "id": "bgm_acoustic_folk",
+        "out": "src/assets/audio/bgm_acoustic_folk.mp3",
+        "seed": 5206,
+        "style": "pure instrumental, no vocals, no singing, no speech, gentle fingerpicked acoustic guitar, warm solo cello melody, soft tambourine, nostalgic sunlit railway journey",
+    },
+    {
+        "id": "bgm_synthwave_night",
+        "out": "src/assets/audio/bgm_synthwave_night.mp3",
+        "seed": 5207,
+        "style": "pure instrumental, no vocals, no singing, no speech, dreamy chillwave and soft synthwave, warm analog pads, gentle arpeggiated bass, glowing city lights reflection on water",
+    },
+    {
+        "id": "bgm_classical_piano",
+        "out": "src/assets/audio/bgm_classical_piano.mp3",
+        "seed": 5208,
+        "style": "pure instrumental, no vocals, no singing, no speech, impressionist solo classical piano in the style of Debussy, flowing water arpeggios, tender poetic melody, contemplative mood",
+    },
+    {
+        "id": "bgm_rainy_jazz",
+        "out": "src/assets/audio/bgm_rainy_jazz.mp3",
+        "seed": 5209,
+        "style": "pure instrumental, no vocals, no singing, no speech, rainy midnight jazz ballad, warm tenor saxophone, muted trumpet, soft Rhodes piano, slow brushed drums, atmospheric noir",
+    },
+    {
+        "id": "bgm_orchestral_hope",
+        "out": "src/assets/audio/bgm_orchestral_hope.mp3",
+        "seed": 5210,
+        "style": "pure instrumental, no vocals, no singing, no speech, uplifting cinematic chamber orchestra, warm strings, soaring hopeful piano motif, peaceful resolution and sunrise",
     },
 ]
 
