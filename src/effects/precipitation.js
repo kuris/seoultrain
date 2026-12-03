@@ -1,14 +1,27 @@
 // Screen-space precipitation & weather overlay (비 · 바람 · 폭풍우 · 눈):
-// - Immediately renders when selected via setMode(mode) + update(frame).
-// - In interior / cab views:
-//   - rain: dense vibrating micro-droplets + streaming diagonal water rivulets + beaded trails
-//   - wind: fast horizontal/diagonal wind streaks & whipping mist/leaves across the glass
-//   - storm: torrential downpour on glass + thick water streams + periodic lightning flashes
-//   - snow: window frost crystals + dense fast-rushing snow streaks
-// - In exterior views: full-scene rain streaks, wind gusts, storm + lightning, and drifting snow.
+// - Clips strictly to the 3D window openings in interior (CAMERA_COACH) and cab (Car 0 front + side) views.
+// - Rain on front cab windshield fans outward/upward along the sloped glass at speed, and trickles down when slow.
+// - Rain on side windows streaks diagonally opposite to the train's screen-space direction, or vertically when slow.
+// - Snow in front cab view radiates naturally from the vanishing point; in side windows it drifts as soft tapered streaks.
 
 import * as THREE from 'three/webgpu';
 import { CAMERA_COACH, COACH } from '../train/consist.js';
+
+// Exact Korail 311000-series nosePoint from coach.js for millimeter-accurate cab windshield clipping
+const BOTTOM = 1.16;
+const HALF = COACH.halfWidth;
+const sideX = (y) => HALF - (y < 1.55 ? 0.045 * ((1.55 - y) / 0.39) ** 1.5 : 0);
+function nosePoint(u, v, inset = 0) {
+  const y = BOTTOM + (3.86 - BOTTOM) * v;
+  const crownTaper = v > 0.8 ? 1 - 0.22 * ((v - 0.8) / 0.2) ** 1.6 : 1;
+  const halfW = (y < 1.55 ? sideX(y) : HALF) * crownTaper;
+  const x = u * (halfW - inset);
+  const rake = v < 0.26
+    ? 9.88 + 0.38 * Math.sin((v / 0.26) * (Math.PI / 2))
+    : 10.26 - 1.41 * ((v - 0.26) / 0.74) ** 1.18;
+  const curveX = 0.22 * (1 - u * u);
+  return [x, y, rake + curveX - inset * 0.9];
+}
 
 export function createPrecipitation({ consist } = {}) {
   const canvas = document.createElement('canvas');
@@ -47,14 +60,14 @@ export function createPrecipitation({ consist } = {}) {
     const microCount = Math.round(2400 * areaScale);
     const movingCount = Math.round(240 * areaScale);
     const extRainCount = Math.round(340 * areaScale);
-    const snowCount = Math.round(420 * areaScale);
+    const snowCount = Math.round(380 * areaScale);
     const windCount = Math.round(140 * areaScale);
 
     for (let i = 0; i < microCount; i++) {
       microDrops.push({
         x: Math.random() * width,
         y: Math.random() * height,
-        r: (Math.random() * 1.7 + 0.6) * dpr,
+        r: (Math.random() * 1.65 + 0.55) * dpr,
         phase: Math.random() * Math.PI * 2,
       });
     }
@@ -64,9 +77,9 @@ export function createPrecipitation({ consist } = {}) {
       movingDrops.push({
         x: Math.random() * width,
         y: Math.random() * height,
-        r: (big ? Math.random() * 2.5 + 2.3 : Math.random() * 1.6 + 1.3) * dpr,
+        r: (big ? Math.random() * 2.4 + 2.1 : Math.random() * 1.5 + 1.2) * dpr,
         speedMul: (big ? 1.2 : 0.8) + Math.random() * 0.7,
-        tail: (big ? Math.random() * 85 + 60 : Math.random() * 48 + 26) * dpr,
+        tail: (big ? Math.random() * 80 + 55 : Math.random() * 44 + 24) * dpr,
         wobble: Math.random() * Math.PI * 2,
       });
     }
@@ -89,11 +102,11 @@ export function createPrecipitation({ consist } = {}) {
         x: Math.random() * width,
         y: Math.random() * height,
         depth,
-        r: (1.6 + Math.random() * 3.0) * depth * dpr,
-        vy: (1.6 + Math.random() * 2.1) * depth * dpr,
+        r: (1.3 + Math.random() * 2.2) * depth * dpr,
+        vy: (1.4 + Math.random() * 1.8) * depth * dpr,
         phase: Math.random() * Math.PI * 2,
-        sway: (0.7 + Math.random() * 1.2) * dpr,
-        alpha: 0.45 + depth * 0.5,
+        sway: (0.7 + Math.random() * 1.1) * dpr,
+        alpha: 0.32 + depth * 0.42,
       });
     }
 
@@ -122,9 +135,8 @@ export function createPrecipitation({ consist } = {}) {
   window.addEventListener('resize', resize);
   resize();
 
-  function drawWindowRain(dt, speed, inTunnel, lamps, isStorm = false) {
-    // Misty wet glass film
-    const filmAlpha = isStorm ? (lamps > 0.4 ? 0.09 : 0.11) : (lamps > 0.4 ? 0.065 : 0.08);
+  function drawWindowRain(dt, speed, inTunnel, lamps, isStorm = false, isCab = false) {
+    const filmAlpha = isStorm ? (lamps > 0.4 ? 0.08 : 0.10) : (lamps > 0.4 ? 0.055 : 0.07);
     ctx.fillStyle = lamps > 0.4 ? `rgba(120, 138, 160, ${filmAlpha})` : `rgba(202, 210, 208, ${filmAlpha})`;
     ctx.fillRect(0, 0, width, height);
 
@@ -137,7 +149,7 @@ export function createPrecipitation({ consist } = {}) {
 
       ctx.beginPath();
       ctx.arc(x, y, d.r, 0, Math.PI * 2);
-      ctx.fillStyle = isStorm ? 'rgba(10, 14, 15, 0.54)' : 'rgba(12, 16, 15, 0.48)';
+      ctx.fillStyle = isStorm ? 'rgba(10, 14, 15, 0.52)' : 'rgba(12, 16, 15, 0.46)';
       ctx.fill();
 
       ctx.beginPath();
@@ -150,17 +162,29 @@ export function createPrecipitation({ consist } = {}) {
     const stepScale = dt * 60;
     const activeMoving = isStorm ? movingDrops.length : Math.floor(movingDrops.length * 0.8);
 
-    // Direction & speed-dependent velocity:
-    // - Slow/stopped: gravity dominates -> flows top-to-bottom (vx ≈ 0, vy > 0)
-    // - Fast: relative wind opposite train's screen-space travel direction -> diagonal streak
-    const windSign = lastWindSign; // -1 (wind blows left) .. +1 (wind blows right)
+    const windSign = lastWindSign;
     const windMag = (speed < 0.8 ? 0 : speedRatio * 10.5) * (isStorm ? 1.25 : 1.0);
     const gravMag = 3.2 + (isStorm ? 1.6 : 0);
+    const cx = width * 0.5;
 
     for (let i = 0; i < activeMoving; i++) {
       const m = movingDrops[i];
-      const vxBase = windSign * windMag * m.speedMul;
-      const vyBase = gravMag * (0.75 + 0.5 * m.speedMul);
+      let vxBase, vyBase;
+
+      if (isCab && Math.abs(lastWindSign) < 0.55) {
+        // Front sloped cab windshield: at speed, air hits the sloped glass and scatters drops radially upward/outward;
+        // when slow/stopped, gravity pulls them straight down.
+        const nx = (m.x - cx) / Math.max(1, cx);
+        const ny = (height * 0.85 - m.y) / Math.max(1, height);
+        const upPush = speed < 1.2 ? 0 : speedRatio * (4.2 + 2.8 * Math.max(0, ny)) * m.speedMul;
+        vxBase = nx * windMag * 0.68 * m.speedMul;
+        vyBase = gravMag * (0.7 + 0.4 * m.speedMul) - upPush;
+      } else {
+        // Side windows (interior or cab side): diagonal opposite to train direction, vertical when slow
+        vxBase = windSign * windMag * m.speedMul;
+        vyBase = gravMag * (0.75 + 0.5 * m.speedMul);
+      }
+
       const dropAngle = Math.atan2(vyBase, vxBase);
 
       if (!inTunnel) {
@@ -176,8 +200,11 @@ export function createPrecipitation({ consist } = {}) {
             life: 1.0,
           });
         }
-        if (m.x < -150 * dpr || m.x > width + 150 * dpr || m.y > height + 90 * dpr) {
-          if (Math.abs(vxBase) < 1.2) {
+        if (m.x < -150 * dpr || m.x > width + 150 * dpr || m.y < -120 * dpr || m.y > height + 90 * dpr) {
+          if (isCab && Math.abs(lastWindSign) < 0.55 && vyBase < 0) {
+            m.x = width * (0.15 + Math.random() * 0.7);
+            m.y = height * (0.45 + Math.random() * 0.45);
+          } else if (Math.abs(vxBase) < 1.2) {
             m.x = Math.random() * width;
             m.y = -25 * dpr;
           } else if (Math.random() < 0.55) {
@@ -190,16 +217,15 @@ export function createPrecipitation({ consist } = {}) {
         }
       }
 
-      const tailLen = m.tail * (0.45 + 0.85 * Math.hypot(vxBase, vyBase) / 10);
+      const tailLen = m.tail * (0.45 + 0.8 * Math.hypot(vxBase, vyBase) / 10);
       ctx.save();
       ctx.translate(m.x, m.y);
       ctx.rotate(dropAngle);
 
-      // Trail extends backward (-x) behind the drop's direction of motion
       const grad = ctx.createLinearGradient(0, 0, -tailLen, 0);
-      grad.addColorStop(0, 'rgba(255, 255, 255, 0.78)');
-      grad.addColorStop(0.25, 'rgba(20, 26, 25, 0.4)');
-      grad.addColorStop(0.7, 'rgba(220, 228, 226, 0.2)');
+      grad.addColorStop(0, 'rgba(255, 255, 255, 0.76)');
+      grad.addColorStop(0.25, 'rgba(20, 26, 25, 0.38)');
+      grad.addColorStop(0.7, 'rgba(220, 228, 226, 0.18)');
       grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
 
       ctx.beginPath();
@@ -210,13 +236,13 @@ export function createPrecipitation({ consist } = {}) {
       ctx.beginPath();
       ctx.moveTo(0, m.r * 0.12);
       ctx.lineTo(-tailLen * 0.85, 0);
-      ctx.strokeStyle = 'rgba(245, 250, 248, 0.38)';
+      ctx.strokeStyle = 'rgba(245, 250, 248, 0.36)';
       ctx.lineWidth = Math.max(1, m.r * 0.34);
       ctx.stroke();
 
       ctx.beginPath();
       ctx.arc(0, 0, m.r, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(15, 20, 18, 0.6)';
+      ctx.fillStyle = 'rgba(15, 20, 18, 0.58)';
       ctx.fill();
 
       ctx.beginPath();
@@ -236,11 +262,11 @@ export function createPrecipitation({ consist } = {}) {
       }
       ctx.beginPath();
       ctx.arc(td.x, td.y, td.r, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(14, 18, 17, ${0.45 * td.life})`;
+      ctx.fillStyle = `rgba(14, 18, 17, ${0.44 * td.life})`;
       ctx.fill();
       ctx.beginPath();
       ctx.arc(td.x - td.r * 0.25, td.y + td.r * 0.25, td.r * 0.48, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(248, 252, 250, ${0.76 * td.life})`;
+      ctx.fillStyle = `rgba(248, 252, 250, ${0.74 * td.life})`;
       ctx.fill();
     }
   }
@@ -311,54 +337,87 @@ export function createPrecipitation({ consist } = {}) {
     }
   }
 
-  function drawSnow(dt, speed, interior, inTunnel, lamps) {
+  function drawSnow(dt, speed, interior, inTunnel, lamps, isCab = false) {
     if (inTunnel) return;
     const stepScale = dt * 60;
     const dirSign = interior && Math.abs(lastWindSign) > 0.15 ? Math.sign(lastWindSign) : -1;
-    const windX = interior ? dirSign * (4.8 + speed * 0.75) * dpr : -(0.75 + speed * 0.1) * dpr;
+    const radialFront = isCab && Math.abs(lastWindSign) < 0.55;
+    const cx = width * 0.5;
+    const cy = height * 0.46;
 
     if (interior) {
-      ctx.fillStyle = lamps > 0.4 ? 'rgba(180, 200, 225, 0.06)' : 'rgba(230, 238, 246, 0.07)';
+      ctx.fillStyle = lamps > 0.4 ? 'rgba(180, 200, 225, 0.05)' : 'rgba(230, 238, 246, 0.06)';
       ctx.fillRect(0, 0, width, height);
-      for (let i = 0; i < microDrops.length; i += 3) {
-        const d = microDrops[i];
-        ctx.beginPath();
-        ctx.arc(d.x, d.y, d.r * 0.95, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(238, 246, 255, 0.38)';
-        ctx.fill();
-      }
     }
 
+    ctx.lineCap = 'round';
     for (let i = 0; i < snowFlakes.length; i++) {
       const f = snowFlakes[i];
-      const swayX = Math.sin(time * 1.6 + f.phase) * f.sway * f.depth;
-      f.x += (windX * f.depth + swayX) * stepScale;
-      f.y += f.vy * (interior ? 1.3 : 1.0) * stepScale;
+      if (radialFront) {
+        // Front cab view: snowflakes rush radially outward from the vanishing point
+        const dx = f.x - cx;
+        const dy = f.y - cy;
+        const dist = Math.hypot(dx, dy) || 1;
+        const radSpeed = (0.6 + speed * 0.42) * f.depth * (0.25 + dist / (width * 0.55)) * stepScale * dpr;
+        f.x += (dx / dist) * radSpeed + Math.sin(time * 1.8 + f.phase) * 0.35 * dpr;
+        f.y += (dy / dist) * radSpeed + f.vy * 0.45 * stepScale;
 
-      if (f.y > height + 25 * dpr) {
-        f.y = -15 * dpr;
-        f.x = Math.random() * (width + 120 * dpr);
-      } else if (f.x < -60 * dpr) {
-        f.x = width + 30 * dpr;
-        f.y = Math.random() * height;
-      } else if (f.x > width + 60 * dpr) {
-        f.x = -30 * dpr;
-        f.y = Math.random() * height;
-      }
+        if (f.x < -30 * dpr || f.x > width + 30 * dpr || f.y < -30 * dpr || f.y > height + 30 * dpr) {
+          const ang = Math.random() * Math.PI * 2;
+          const r0 = (20 + Math.random() * width * 0.25);
+          f.x = cx + Math.cos(ang) * r0;
+          f.y = cy + Math.sin(ang) * r0 * 0.65;
+        }
 
-      ctx.beginPath();
-      if (interior && speed > 3) {
-        const streak = Math.min(58 * dpr, (14 + speed * 1.5) * f.depth * dpr);
-        ctx.strokeStyle = `rgba(248, 251, 255, ${Math.min(0.95, f.alpha * 1.05)})`;
-        ctx.lineWidth = f.r * 1.4;
-        ctx.lineCap = 'round';
+        const len = Math.min(26 * dpr, (2 + speed * 0.45) * f.depth * (dist / (width * 0.5)) * dpr);
+        const tx = f.x - (dx / dist) * len;
+        const ty = f.y - (dy / dist) * len;
+        const grad = ctx.createLinearGradient(f.x, f.y, tx, ty);
+        grad.addColorStop(0, `rgba(248, 251, 255, ${f.alpha * 0.85})`);
+        grad.addColorStop(1, 'rgba(248, 251, 255, 0)');
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = f.r * 0.95;
+        ctx.beginPath();
         ctx.moveTo(f.x, f.y);
-        ctx.lineTo(f.x - dirSign * streak, f.y - streak * 0.16);
+        ctx.lineTo(tx, ty);
         ctx.stroke();
       } else {
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(248, 251, 255, ${f.alpha})`;
-        ctx.fill();
+        const windX = interior ? dirSign * (3.2 + speed * 0.55) * dpr : -(0.75 + speed * 0.1) * dpr;
+        const swayX = Math.sin(time * 1.6 + f.phase) * f.sway * f.depth;
+        f.x += (windX * f.depth + swayX) * stepScale;
+        f.y += f.vy * (interior ? 1.25 : 1.0) * stepScale;
+
+        if (f.y > height + 25 * dpr) {
+          f.y = -15 * dpr;
+          f.x = Math.random() * (width + 120 * dpr);
+        } else if (f.x < -60 * dpr) {
+          f.x = width + 30 * dpr;
+          f.y = Math.random() * height;
+        } else if (f.x > width + 60 * dpr) {
+          f.x = -30 * dpr;
+          f.y = Math.random() * height;
+        }
+
+        if (interior && speed > 3) {
+          // Soft tapered snow streaks outside side windows
+          const streak = Math.min(34 * dpr, (6 + speed * 0.85) * f.depth * dpr);
+          const tx = f.x - dirSign * streak;
+          const ty = f.y - streak * 0.22;
+          const grad = ctx.createLinearGradient(f.x, f.y, tx, ty);
+          grad.addColorStop(0, `rgba(248, 251, 255, ${f.alpha * 0.85})`);
+          grad.addColorStop(1, 'rgba(248, 251, 255, 0)');
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = f.r * 1.05;
+          ctx.beginPath();
+          ctx.moveTo(f.x, f.y);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(248, 251, 255, ${f.alpha})`;
+          ctx.fill();
+        }
       }
     }
   }
@@ -420,19 +479,41 @@ export function createPrecipitation({ consist } = {}) {
     };
 
     if (frame.shotId === 'cab') {
-      addQuad(0, -1.08, 2.16, 9.82, 1.08, 2.16, 9.82, 1.08, 3.10, 9.30, -1.08, 3.10, 9.30);
+      // Exact curved perimeter of nosePoint((u*2-1)*0.765, 0.335 + v*0.40, 0.015) from coach.js
+      const frontPts = [];
+      const steps = 8;
+      for (let i = 0; i <= steps; i++) {
+        const pt = nosePoint(((i / steps) * 2 - 1) * 0.76, 0.338, 0.015);
+        frontPts.push(consist.localToWorld(0, pt[0], pt[1], pt[2], new THREE.Vector3()));
+      }
+      for (let i = 1; i <= steps; i++) {
+        const pt = nosePoint(0.76, 0.338 + (i / steps) * 0.388, 0.015);
+        frontPts.push(consist.localToWorld(0, pt[0], pt[1], pt[2], new THREE.Vector3()));
+      }
+      for (let i = 1; i <= steps; i++) {
+        const pt = nosePoint((1 - (i / steps) * 2) * 0.76, 0.726, 0.015);
+        frontPts.push(consist.localToWorld(0, pt[0], pt[1], pt[2], new THREE.Vector3()));
+      }
+      for (let i = 1; i < steps; i++) {
+        const pt = nosePoint(-0.76, 0.726 - (i / steps) * 0.388, 0.015);
+        frontPts.push(consist.localToWorld(0, pt[0], pt[1], pt[2], new THREE.Vector3()));
+      }
+      if (clipNearAndTrace(frontPts, cam, frame.originZ || 0)) any = true;
+
+      // Exact left & right cab side window openings on inner cab wall (x = ±1.30, z = 7.63..8.25, y = 2.11..2.85)
       for (const s of [-1, 1]) {
-        const x = s * 1.365;
+        const x = s * 1.30;
         addQuad(0, x, 2.11, 7.63, x, 2.11, 8.25, x, 2.85, 8.25, x, 2.85, 7.63);
       }
     } else {
-      const y0 = COACH.sillY - 0.016;
-      const y1 = COACH.headY + 0.016;
+      // Exact interior window openings above blue seat backrests (y0 = 2.255, y1 = 2.975, x = ±1.308)
+      const y0 = 2.255;
+      const y1 = 2.975;
       for (const s of [-1, 1]) {
-        const x = s * 1.357;
+        const x = s * 1.308;
         for (let i = 0; i < COACH.windowCentres.length; i++) {
           const zk = COACH.windowCentres[i];
-          addQuad(CAMERA_COACH, x, y0, zk - 0.768, x, y0, zk + 0.768, x, y1, zk + 0.768, x, y1, zk - 0.768);
+          addQuad(CAMERA_COACH, x, y0, zk - 0.745, x, y0, zk + 0.745, x, y1, zk + 0.745, x, y1, zk - 0.745);
         }
       }
     }
@@ -445,18 +526,17 @@ export function createPrecipitation({ consist } = {}) {
     time += dt;
     ctx.clearRect(0, 0, width, height);
 
-    const interior = !!frame.interior || frame.shotId === 'cab';
+    const isCab = frame.shotId === 'cab';
+    const interior = !!frame.interior || isCab;
     const inTunnel = !!frame.trainInTunnel || frame.tunnelFactor > 0.35;
     const lamps = frame.params?.lamps ?? 0;
     const speed = frame.speed ?? 18;
 
-    // Compute relative wind horizontal direction from train travel vs camera right vector
     if (frame.camera && consist) {
       frame.camera.updateMatrixWorld();
       const e = frame.camera.matrixWorld.elements;
       _camRight.set(e[0], e[1], e[2]);
-      const car = consist.vehicles[frame.shotId === 'cab' ? 0 : CAMERA_COACH];
-      // If train moves right (+dot), wind blows left (-1)
+      const car = consist.vehicles[isCab ? 0 : CAMERA_COACH];
       lastWindSign = -car.forward.dot(_camRight);
     }
 
@@ -467,13 +547,12 @@ export function createPrecipitation({ consist } = {}) {
     }
 
     if (mode === 'rain') {
-      if (interior) drawWindowRain(dt, speed, inTunnel, lamps, false);
+      if (interior) drawWindowRain(dt, speed, inTunnel, lamps, false, isCab);
       else drawExteriorRain(dt, speed, inTunnel, lamps, false);
     } else if (mode === 'storm') {
-      if (interior) drawWindowRain(dt, speed, inTunnel, lamps, true);
+      if (interior) drawWindowRain(dt, speed, inTunnel, lamps, true, isCab);
       else drawExteriorRain(dt, speed, inTunnel, lamps, true);
       drawWind(dt, speed * 1.25, interior, inTunnel, lamps);
-      // Periodic lightning flashes in storm mode
       if (!inTunnel) {
         nextFlash -= dt;
         if (nextFlash <= 0) {
@@ -489,7 +568,7 @@ export function createPrecipitation({ consist } = {}) {
     } else if (mode === 'wind') {
       drawWind(dt, speed, interior, inTunnel, lamps);
     } else if (mode === 'snow') {
-      drawSnow(dt, speed, interior, inTunnel, lamps);
+      drawSnow(dt, speed, interior, inTunnel, lamps, isCab);
     }
     ctx.restore();
   }
