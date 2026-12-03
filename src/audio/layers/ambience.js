@@ -109,41 +109,43 @@ export function createAmbience(graph, { random, record }) {
   function update(S) {
     // ---- wind
     const inside = S.interior;
+    const isWindy = S.weather === 'wind' || S.weather === 'storm';
+    const windBoost = S.weather === 'storm' ? 1.85 : S.weather === 'wind' ? 1.55 : S.weather === 'snow' ? 1.15 : 1.0;
     const lift = smoothstep(2, 45, S.height);
     const rush = clamp(S.listener.speed / 26, 0, 1.25);
-    const base = 0.075 + 0.1 * lift;
+    const base = (0.075 + 0.1 * lift) * windBoost;
     for (let i = 0; i < 2; i++) {
       const w = winds[i];
       const g = gust(S.now, 11 + i * 20) * 0.7 + gust(S.now, 71) * 0.3;
-      const blow = smoothstep(0.28, 0.8, g);
-      let level = base * (0.45 + 1.7 * blow * blow) + 0.17 * rush ** 1.6 * (0.75 + 0.5 * blow);
+      const blow = smoothstep(isWindy ? 0.15 : 0.28, 0.8, g);
+      let level = base * (0.45 + 1.7 * blow * blow) + 0.17 * rush ** 1.6 * (0.75 + 0.5 * blow) * windBoost;
       // Behind the glass only the slipstream is left.
-      if (inside) level = 0.05 + 0.07 * Math.min(1.4, S.v / 18) * (0.7 + 0.6 * blow);
+      if (inside) level = (0.05 + 0.07 * Math.min(1.4, S.v / 18) * (0.7 + 0.6 * blow)) * windBoost;
       level *= 1 - 0.55 * S.tunnel;
       ramp(w.gain.gain, level * 1.5, S.now, inside ? 0.08 : 0.25);
-      ramp(w.body.frequency, 210 + 330 * blow + 190 * rush, S.now, 0.3);
+      ramp(w.body.frequency, 210 + 330 * blow + 190 * rush + (isWindy ? 120 : 0), S.now, 0.3);
       ramp(w.top.frequency, 750 + 1900 * blow + 900 * rush, S.now, 0.3);
     }
     const g = gust(S.now, 71);
-    const keenBlow = smoothstep(0.62, 0.86, g) * (0.35 + 0.65 * Math.max(lift, rush));
-    ramp(keenGain.gain, inside ? 0 : 0.07 * keenBlow * (1 - S.tunnel), S.now, 0.35);
+    const keenBlow = smoothstep(isWindy ? 0.32 : 0.62, 0.86, g) * (0.35 + 0.65 * Math.max(lift, rush)) * windBoost;
+    ramp(keenGain.gain, inside ? (isWindy ? 0.03 * keenBlow : 0) : 0.07 * keenBlow * (1 - S.tunnel), S.now, 0.35);
     ramp(keen.frequency, 560 + 520 * drift(S.now * 0.37, 91), S.now, 0.3);
     const leaves = inside ? 0 : S.forest * (1 - lift * 0.65) * (1 - S.tunnel);
-    ramp(leafGain.gain, 0.085 * leaves * (0.15 + smoothstep(0.3, 0.8, g) ** 2 + 0.25 * rush), S.now, 0.3);
+    ramp(leafGain.gain, 0.085 * leaves * (0.15 + smoothstep(0.3, 0.8, g) ** 2 + 0.25 * rush) * windBoost, S.now, 0.3);
 
     // ---- crickets
     const dusk = smoothstep(0.33, 0.68, S.t);
     const swell = 0.82 + 0.18 * drift(S.now * 0.21, 33);
     ramp(cricketGain.gain, 0.19 * dusk * swell * (inside ? 0.7 : 1), S.now, 0.4);
 
-    // ---- rain
-    const raining = S.weather === 'rain' ? 1 : 0;
-    const rainAir = raining * (1 - 0.85 * S.tunnel);
+    // ---- rain & storm
+    const rainPower = S.weather === 'storm' ? 1.55 : S.weather === 'rain' ? 1.0 : 0;
+    const rainAir = rainPower * (1 - 0.85 * S.tunnel);
     const rainSweep = 0.75 + 0.45 * clamp(S.v / 26, 0, 1);
-    ramp(rainExtL.gain, rainAir * (inside ? 0.14 : 0.34), S.now, 0.25);
-    ramp(rainExtR.gain, rainAir * (inside ? 0.14 : 0.34), S.now, 0.25);
-    ramp(rainBody.gain, rainAir * (inside ? 0.18 : 0.22), S.now, 0.25);
-    ramp(rainCabGain.gain, inside ? rainAir * 0.24 * rainSweep : 0, S.now, 0.18);
+    ramp(rainExtL.gain, rainAir * (inside ? 0.14 : 0.34), S.now, 0.2);
+    ramp(rainExtR.gain, rainAir * (inside ? 0.14 : 0.34), S.now, 0.2);
+    ramp(rainBody.gain, rainAir * (inside ? 0.18 : 0.22), S.now, 0.2);
+    ramp(rainCabGain.gain, inside ? rainAir * 0.26 * rainSweep : 0, S.now, 0.15);
 
     // ---- birds
     const openAir = 1 - S.tunnel;

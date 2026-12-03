@@ -413,7 +413,10 @@ export function createShots({ world, consist }) {
             const len = Math.hypot(dx, dz) || 1;
             const step = 2.3 * Math.min(dt || 0.016, 0.05);
             walkX = clamp(walkX + (dx / len) * step, -1.04, 1.04);
-            walkZ = clamp(walkZ + (dz / len) * step, -8.8, 8.8);
+            walkZ += (dz / len) * step;
+            // Seamlessly loop into the next/previous coach when passing through the gangway vestibule
+            if (walkZ > 9.35) walkZ -= 18.7;
+            else if (walkZ < -9.35) walkZ += 18.7;
           }
           if (walked) {
             eye.set(walkX, COACH.floorY + 1.48 + breathe, walkZ);

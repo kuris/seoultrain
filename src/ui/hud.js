@@ -102,6 +102,11 @@ const MARKUP = `
     <button type="button" class="gl-sound"></button>
     <button type="button" class="gl-tod" aria-label="시간대 변경" data-tip="시간대 · T">${icon('time')}</button>
     <button type="button" class="gl-wx" aria-label="날씨 변경" data-tip="날씨 · F">${icon('weather')}</button>
+    <button type="button" class="gl-cam gl-wbtn" data-wx="clear" data-tip="맑음">맑음</button>
+    <button type="button" class="gl-cam gl-wbtn" data-wx="rain" data-tip="비">비</button>
+    <button type="button" class="gl-cam gl-wbtn" data-wx="wind" data-tip="바람">바람</button>
+    <button type="button" class="gl-cam gl-wbtn" data-wx="storm" data-tip="폭풍우">폭풍우</button>
+    <button type="button" class="gl-cam gl-wbtn" data-wx="snow" data-tip="눈">눈</button>
     <span class="gl-sep" aria-hidden="true"></span>
     <button type="button" class="gl-cam" data-shot="drone" data-tip="드론 뷰 · 1">1 드론</button>
     <button type="button" class="gl-cam" data-shot="trackside" data-tip="선로변 · 2">2 선로</button>
@@ -112,7 +117,7 @@ const MARKUP = `
     <button type="button" class="gl-cam gl-dir" data-tip="감독 모드 · D">D 감독</button>
   </nav>`;
 
-export function createHud({ enabled, world, read, inCab, currentShot, isDirector, topSpeed, trainLength, sound, onGesture, onCycleTime, onCycleWeather, onSelectShot, onToggleDirector }) {
+export function createHud({ enabled, world, read, inCab, currentShot, currentWeather, isDirector, topSpeed, trainLength, sound, onGesture, onCycleTime, onCycleWeather, onSetWeather, onSelectShot, onToggleDirector }) {
   if (!enabled) return { update() {}, show() {}, setPhoto() {}, togglePhoto() {}, get photo() { return false; } };
 
   // The way into the cab and out again. It stands apart from the rest of the HUD, which waits a moment
@@ -148,6 +153,7 @@ export function createHud({ enabled, world, read, inCab, currentShot, isDirector
     tod: $('.gl-tod'), wx: $('.gl-wx'), sky: $('.gl-sky'), dir: $('.gl-dir'),
   };
   const camButtons = [...root.querySelectorAll('.gl-cam[data-shot]')];
+  const wxButtons = [...root.querySelectorAll('.gl-wbtn[data-wx]')];
   const nextStation = createStationFinder(world, trainLength);
   const shown = new Map();
   /** Touch the page only when a value really changes. */
@@ -239,6 +245,9 @@ export function createHud({ enabled, world, read, inCab, currentShot, isDirector
   press(el.sound, () => { sound.toggle(); syncSound(); });
   press(el.tod, () => { onGesture(); onCycleTime?.(); refresh(); });
   press(el.wx, () => { onGesture(); onCycleWeather?.(); refresh(); });
+  for (const btn of wxButtons) {
+    press(btn, () => { onGesture(); onSetWeather?.(btn.dataset.wx); refresh(); syncCams(); });
+  }
   for (const btn of camButtons) {
     press(btn, () => { onGesture(); onSelectShot?.(btn.dataset.shot); syncCams(); });
   }
@@ -254,6 +263,12 @@ export function createHud({ enabled, world, read, inCab, currentShot, isDirector
     }
     el.dir.classList.toggle('active', dir);
     el.dir.setAttribute('aria-pressed', String(dir));
+    const wxId = currentWeather?.() || 'clear';
+    for (const btn of wxButtons) {
+      const on = btn.dataset.wx === wxId;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    }
   }
 
   return {

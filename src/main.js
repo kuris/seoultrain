@@ -101,7 +101,9 @@ async function boot() {
     { id: 'cloudy', label: '구름 많음', cloudAmount: 0.82, fogMul: 1.25, valleyMul: 1.15, sunMul: 0.65, hemiMul: 1.15, glowMul: 0.78 },
     { id: 'misty', label: '한강 물안개', cloudAmount: 0.56, fogMul: 2.2, valleyMul: 2.8, sunMul: 0.84, hemiMul: 1.08, glowMul: 1.32 },
     { id: 'overcast', label: '흐림', cloudAmount: 0.96, fogMul: 1.75, valleyMul: 1.9, sunMul: 0.34, hemiMul: 1.28, glowMul: 0.45 },
+    { id: 'wind', label: '바람', cloudAmount: 0.72, fogMul: 1.15, valleyMul: 1.1, sunMul: 0.82, hemiMul: 1.08, glowMul: 0.9 },
     { id: 'rain', label: '비', cloudAmount: 0.94, fogMul: 2.1, valleyMul: 2.3, sunMul: 0.28, hemiMul: 1.3, glowMul: 0.35 },
+    { id: 'storm', label: '폭풍우', cloudAmount: 0.99, fogMul: 2.6, valleyMul: 2.9, sunMul: 0.16, hemiMul: 1.15, glowMul: 0.22 },
     { id: 'snow', label: '눈', cloudAmount: 0.90, fogMul: 2.4, valleyMul: 2.5, sunMul: 0.42, hemiMul: 1.45, glowMul: 0.5 },
   ];
   let weatherIdx = 0;
@@ -259,7 +261,7 @@ async function boot() {
     for (const m of moduleList) m.update?.(frame);
     precipitation.update(frame);
     atmosphere.follow(cameraTrue, camera, canvas.height);
-    atmosphere.update(dt, tod.params, state.envDirty);
+    atmosphere.update(dt, curEnv, state.envDirty);
     state.envDirty = false;
   }
 
@@ -373,6 +375,16 @@ async function boot() {
     controls?.reveal(`날씨 · ${wx.label}`, 2.2);
     return wx.label;
   }
+  function setWeather(id) {
+    const idx = WEATHER_PRESETS.findIndex((p) => p.id === id);
+    if (idx < 0) return;
+    weatherIdx = idx;
+    state.envDirty = true;
+    const wx = WEATHER_PRESETS[weatherIdx];
+    precipitation.setMode(wx.id);
+    controls?.reveal(`날씨 · ${wx.label}`, 2.2);
+    return wx.label;
+  }
 
   // ---------------------------------------------------------------- controls
   const audio = modules.audio;
@@ -405,6 +417,7 @@ async function boot() {
     onGesture: () => audio.start?.(),
     onCycleTime: cycleTime,
     onCycleWeather: cycleWeather,
+    onSetWeather: setWeather,
     onSelectShot: (id) => { cameraman.select(camContext(), id); controls.syncDirector(); },
     onToggleDirector: () => { cameraman.setDirector(camContext(), !cameraman.director); controls.syncDirector(); },
     read: () => ({
@@ -414,6 +427,7 @@ async function boot() {
     }),
     inCab: () => cameraman.targetId === 'cab',
     currentShot: () => cameraman.targetId,
+    currentWeather: () => WEATHER_PRESETS[weatherIdx].id,
     isDirector: () => cameraman.director,
     sound: {
       state() {
