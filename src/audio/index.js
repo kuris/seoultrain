@@ -7,7 +7,7 @@ import { buildBank, IMPULSE_RATE } from './bank.js';
 import { createEngine } from './engine.js';
 
 const GESTURE_MS = 120;
-const BGM_VOLUME = 0.25;
+const BGM_VOLUME = 0.28;
 const MIN_DIRECTOR_TRACK_SEC = 18;
 
 // Automatically bundles any YuE2-generated BGM tracks (src/assets/audio/bgm_*.mp3) into the single-file build.
@@ -45,6 +45,8 @@ const bgm = {
   vol: 0,
   age: 0,
   muted: false,
+  unlocked: false,
+  gestureSeen: false,
   fadeTimer: 0,
 };
 
@@ -63,18 +65,22 @@ function startTrack(key) {
     try { bgm.el.pause(); bgm.el.src = ''; } catch {}
   }
   bgm.key = key;
-  bgm.vol = 0;
+  bgm.vol = bgm.unlocked ? 0.04 : 0;
   bgm.age = 0;
   const a = new Audio(BGM_URLS[key]);
   a.loop = Object.keys(BGM_URLS).length <= 1;
-  a.volume = 0;
+  a.volume = bgm.vol;
   a.addEventListener('ended', () => {
     if (bgm.el !== a) return;
     const next = pickBgmKey(bgm.combo || 'clear_day', bgm.key);
     if (next) startTrack(next);
   }, { once: true });
   bgm.el = a;
-  a.play().catch(() => {});
+  a.play().then(() => {
+    bgm.unlocked = true;
+    const btn = document.getElementById('ld-sound-btn');
+    if (btn) btn.classList.add('playing');
+  }).catch(() => {});
 }
 
 /**
@@ -92,19 +98,28 @@ export function startLoadingBgm() {
   bgm.fadeTimer = setInterval(() => {
     if (!bgm.el || bgm.muted || document.hidden) return;
     if (!bgm.el.paused) {
-      bgm.vol = Math.min(BGM_VOLUME * 0.85, bgm.vol + 0.015);
-      bgm.el.volume = bgm.vol;
+      bgm.unlocked = true;
+      const target = BGM_VOLUME * 0.9;
+      bgm.vol += (target - bgm.vol) * 0.12;
+      bgm.el.volume = Math.max(0, Math.min(1, bgm.vol));
     }
-  }, 60);
+  }, 50);
 
   const unlock = () => {
-    if (bgm.el && bgm.el.paused && !bgm.muted && !document.hidden) {
-      bgm.el.play().catch(() => {});
+    bgm.gestureSeen = true;
+    if (bgm.el && !bgm.muted && !document.hidden) {
+      if (bgm.el.paused) {
+        bgm.el.play().then(() => {
+          bgm.unlocked = true;
+          const btn = document.getElementById('ld-sound-btn');
+          if (btn) btn.classList.add('playing');
+        }).catch(() => {});
+      }
     }
   };
-  addEventListener('pointerdown', unlock, { passive: true });
-  addEventListener('keydown', unlock, { passive: true });
-  addEventListener('touchstart', unlock, { passive: true });
+  addEventListener('pointerdown', unlock, { capture: true, passive: true });
+  addEventListener('keydown', unlock, { capture: true, passive: true });
+  addEventListener('touchstart', unlock, { capture: true, passive: true });
 }
 
 function requestBank() {
@@ -116,7 +131,6 @@ function requestBank() {
       worker?.terminate();
       resolve(bank);
     };
-    // If workers are blocked, render in small slices here instead.
     const fallback = () => {
       if (settled) return;
       settled = true;
@@ -147,10 +161,6 @@ export async function create(ctx) {
   let reported = false;
   let sleepTimer = 0;
 
-  // Hand off loading BGM timer once main loop takes over
-  clearInterval(bgm.fadeTimer);
-  bgm.fadeTimer = 0;
-
   const level = () => (muted || document.hidden ? 0 : 1);
 
   function pickCombo(frame) {
@@ -167,7 +177,12 @@ export async function create(ctx) {
   }
 
   function updateBgm(frame) {
-    if (!audio || audio.state !== 'running') return;
+    if (!bgm.unlocked && !bgm.gestureSeen) return;
+    // Hand off loading fadeTimer once main loop runs
+    if (bgm.fadeTimer) {
+      clearInterval(bgm.fadeTimer);
+      bgm.fadeTimer = 0;
+    }
     const dt = Math.min(frame?.dt || 1 / 60, 0.1);
     bgm.age += dt;
 
@@ -189,7 +204,7 @@ export async function create(ctx) {
 
     if (bgm.el) {
       const target = level() * BGM_VOLUME;
-      bgm.vol += (target - bgm.vol) * (1 - Math.exp(-dt * 2.0));
+      bgm.vol += (target - bgm.vol) * (1 - Math.exp(-dt * 2.2));
       bgm.el.volume = Math.max(0, Math.min(1, bgm.vol));
       if (target > 0.005 && bgm.el.paused && !document.hidden) bgm.el.play().catch(() => {});
     }
@@ -200,10 +215,6 @@ export async function create(ctx) {
     console.warn('[audio] sound is not available:', error.message);
   }
 
-  /**
-   * The desk is wired once there are both a context (after a gesture) and a bank. It takes a few short
-   * tasks rather than one long one, so the key press that unlocks the sound does not stall the picture.
-   */
   function wire() {
     if (wiring || !audio || !bank || unavailable) return;
     wiring = true;
@@ -218,43 +229,44 @@ export async function create(ctx) {
     }, 30);
   }
 
-  // Not awaited: the picture never waits for the sound.
   if (!unavailable) requestBank().then((result) => { bank = result; wire(); }).catch(fail);
 
-  /** Called on every key press and click; only the first does the real work. */
   function start() {
-    if (unavailable) return;
-    if (!audio) {
-      try {
-        audio = new AudioContextClass({ latencyHint: 'interactive', sampleRate: IMPULSE_RATE });
-      } catch {
+    bgm.gestureSeen = true;
+    if (!unavailable) {
+      if (!audio) {
         try {
-          audio = new AudioContextClass();
-        } catch (error) {
-          fail(error);
-          return;
+          audio = new AudioContextClass({ latencyHint: 'interactive', sampleRate: IMPULSE_RATE });
+        } catch {
+          try {
+            audio = new AudioContextClass();
+          } catch (error) {
+            fail(error);
+          }
+        }
+        if (audio) {
+          unlockedAt = performance.now();
+          wire();
         }
       }
-      unlockedAt = performance.now();
-      wire();
+      if (audio && audio.state !== 'running' && !document.hidden) audio.resume().catch(() => {});
     }
-    if (audio.state !== 'running' && !document.hidden) audio.resume().catch(() => {});
-    if (bgm.el && bgm.el.paused && !muted && !document.hidden) bgm.el.play().catch(() => {});
+    if (bgm.el && bgm.el.paused && !muted && !document.hidden) {
+      bgm.el.play().then(() => { bgm.unlocked = true; }).catch(() => {});
+    }
   }
 
-  // A hidden tab freezes the picture, so the sound fades out and rests with it.
+  // If user already clicked/tapped during the loading screen, unlock AudioContext right away
+  if (bgm.gestureSeen) start();
+
   document.addEventListener('visibilitychange', () => {
-    if (!audio) return;
-    clearTimeout(sleepTimer);
     if (document.hidden) {
       engine?.setLevel(0, 0.05);
       if (bgm.el) bgm.el.volume = 0;
-      sleepTimer = setTimeout(() => {
-        audio.suspend().catch(() => {});
-        bgm.el?.pause();
-      }, 350);
+      if (audio) sleepTimer = setTimeout(() => { audio.suspend().catch(() => {}); bgm.el?.pause(); }, 350);
     } else {
-      audio.resume().catch(() => {});
+      clearTimeout(sleepTimer);
+      audio?.resume().catch(() => {});
       engine?.jump();
       engine?.setLevel(level(), 0.25);
       if (bgm.el && !muted) bgm.el.play().catch(() => {});
@@ -264,12 +276,11 @@ export async function create(ctx) {
   return {
     start,
     update(frame) {
-      if (!engine || audio.state !== 'running') return;
+      updateBgm(frame);
+      if (!engine || !audio || audio.state !== 'running') return;
       try {
         engine.update(frame);
-        updateBgm(frame);
       } catch (error) {
-        // The picture must carry on whatever happens to the sound.
         if (!reported) console.error('[audio]', error);
         reported = true;
       }
@@ -277,7 +288,6 @@ export async function create(ctx) {
     onJump() { engine?.jump(); },
     onCut(id) { engine?.cut(id); },
     toggleMute() {
-      // If M was the very first key, the player is asking for sound, not for silence.
       if (!muted && performance.now() - unlockedAt < GESTURE_MS) {
         unlockedAt = -Infinity;
         return false;
@@ -288,7 +298,6 @@ export async function create(ctx) {
       if (bgm.el) bgm.el.volume = muted ? 0 : BGM_VOLUME;
       return muted;
     },
-    /** For capture and test tools. */
     debug: () => ({ audio, engine, bank, muted, unavailable, bgmKey: bgm.key, bgmCombo: bgm.combo, bgmAvailable: Object.keys(BGM_URLS) }),
   };
 }
