@@ -528,7 +528,8 @@ export function createPrecipitation({ consist } = {}) {
 
     const isCab = frame.shotId === 'cab';
     const interior = !!frame.interior || isCab;
-    const inTunnel = !!frame.trainInTunnel || frame.tunnelFactor > 0.35;
+    // In exterior shots (like 'tunnel' exit where camera stands outside), only suppress if the camera itself is inside a bore
+    const inTunnel = interior ? (frame.tunnelFactor > 0.35 || !!frame.trainInTunnel) : (frame.tunnelFactor > 0.35);
     const lamps = frame.params?.lamps ?? 0;
     const speed = frame.speed ?? 18;
 
