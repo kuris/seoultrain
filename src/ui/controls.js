@@ -139,10 +139,16 @@ export function createControls({ element, hud, onGesture, onSelect, onCab, onDir
     pressedAt = { x: e.clientX, y: e.clientY };
   });
   addEventListener('pointerup', (e) => {
-    if (dragging && dragged < CLICK_SLOP && !isDirector()) {
-      // In photo mode a click or a tap is the way back. Otherwise it captures the mouse for free look.
-      if (isPhoto?.()) onLeavePhoto?.();
-      else if (e.pointerType !== 'touch' && !document.pointerLockElement) element.requestPointerLock?.();
+    if (dragging && dragged < CLICK_SLOP) {
+      if (isDirector()) {
+        onDirector();
+        syncDirector();
+        reveal('수동 모드');
+      } else if (isPhoto?.()) {
+        onLeavePhoto?.();
+      } else if (e.pointerType !== 'touch' && !document.pointerLockElement) {
+        element.requestPointerLock?.();
+      }
     }
     dragging = false;
   });

@@ -9,7 +9,7 @@
     html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
     canvas { display: block; width: 100vw; height: 100vh; opacity: 0; transition: opacity 0.9s ease; touch-action: none; }
     canvas.shown { opacity: 1; }
-    body.director, body.director canvas { cursor: none; }
+    body.director, body.director canvas { cursor: pointer; }
     :root { --gl-ink: #f6ecda; --gl-gold: #d9b56e; --gl-edge: clamp(16px, 2.4vw, 34px);
             --gl-serif: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; --gl-sans: "Segoe UI", system-ui, sans-serif; }
     /* The camera's name and the key hint: they come and go along the bottom, between the buttons and the speed. */
@@ -107,7 +107,17 @@
 
     /* Director mode and photo mode leave nothing on screen but the picture. */
     body.director #hud, body.director #gl-hud, body.director #gl-toast, body.director #gl-cabkey, body.director #gl-joystick { display: none; }
-    body.photo #hud, body.photo #gl-hud, body.photo #gl-cabkey, body.photo #gl-joystick { display: none; }
+    body.photo #hud, body.photo #gl-hud, body.photo #gl-cabkey, body.photo #gl-joystick, body.photo #gl-quote { display: none; }
+
+    /* Cinematic peaceful & hopeful quotes in Director (screensaver) mode */
+    #gl-quote { position: fixed; left: 50%; bottom: clamp(44px, 8vh, 88px); transform: translate(-50%, 10px);
+                width: min(760px, 86vw); text-align: center; pointer-events: none; z-index: 2;
+                opacity: 0; transition: opacity 2.2s ease, transform 9.5s cubic-bezier(0.22, 1, 0.36, 1); }
+    #gl-quote.show { opacity: 0.94; transform: translate(-50%, -8px); }
+    #gl-quote .gl-quote-text { margin: 0; font: 400 clamp(16px, 2.1vw, 24px)/1.65 var(--gl-serif);
+                               color: #faf0de; letter-spacing: 0.04em;
+                               text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85), 0 0 28px rgba(14, 9, 4, 0.85); }
+    body:not(.director) #gl-quote { display: none; }
     body.gl-idle, body.gl-idle canvas { cursor: none; }
 
     /* Large screens: the whole HUD grows a little with them. */

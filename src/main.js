@@ -26,6 +26,7 @@ import { createHud } from './ui/hud.js';
 import { createLoader } from './ui/loader.js';
 import { createFilm } from './capture/film.js';
 import { createPrecipitation } from './effects/precipitation.js';
+import { createQuotes } from './ui/quotes.js';
 import { clamp } from './core/math.js';
 
 const params = new URLSearchParams(location.search);
@@ -159,6 +160,7 @@ async function boot() {
   const shots = createShots({ world, consist });
   const cameraman = createCameraman({ camera, shots, streamer, world });
   const precipitation = createPrecipitation({ consist });
+  const quotes = HUD ? createQuotes() : null;
 
   const state = {
     sFront: track.sOfZ(START_Z), speed: CRUISE, time: 0, timeScale: 1, manualDrive: false,
@@ -176,9 +178,33 @@ async function boot() {
     },
   });
 
+  // Director (screensaver) mode: cycle through all weathers and all times of day across cuts
+  let dirStep = 0;
+  let dirTimeIdx = 0;
+  const dirWeatherOrder = ['clear', 'misty', 'rain', 'wind', 'cloudy', 'storm', 'overcast', 'snow'];
+  let dirWeatherIdx = 0;
+
   cameraman.on('cut', (id) => {
     state.snapExposure = true;
     for (const m of moduleList) m.onCut?.(id);
+    if (cameraman.director) {
+      dirStep++;
+      // Rotate weather every cut through all 8 presets
+      dirWeatherIdx = (dirWeatherIdx + 1) % dirWeatherOrder.length;
+      const wxId = dirWeatherOrder[dirWeatherIdx];
+      const idx = WEATHER_PRESETS.findIndex((p) => p.id === wxId);
+      if (idx >= 0) {
+        weatherIdx = idx;
+        state.envDirty = true;
+        precipitation.setMode(wxId);
+      }
+      // Rotate time of day every 2 cuts so every weather appears across different times
+      if (dirStep % 2 === 0) {
+        dirTimeIdx = (dirTimeIdx + 1) % TIME_PRESETS.length;
+        tod.set(TIME_PRESETS[dirTimeIdx].t);
+        state.envDirty = true;
+      }
+    }
   });
   cameraman.on('jump', () => { state.jumped = true; });
 
@@ -399,7 +425,11 @@ async function boot() {
       cameraman.select(camContext(), into ? 'cab' : 'drone');
       return into;
     },
-    onDirector: () => cameraman.setDirector(camContext(), !cameraman.director),
+    onDirector: () => {
+      const next = !cameraman.director;
+      cameraman.setDirector(camContext(), next);
+      quotes?.setDirector(cameraman.director);
+    },
     onMute: () => audio.toggleMute?.() ?? false,
     onCycleTime: cycleTime,
     onCycleWeather: cycleWeather,
@@ -419,8 +449,12 @@ async function boot() {
     onCycleTime: cycleTime,
     onCycleWeather: cycleWeather,
     onSetWeather: setWeather,
-    onSelectShot: (id) => { cameraman.select(camContext(), id); controls.syncDirector(); },
-    onToggleDirector: () => { cameraman.setDirector(camContext(), !cameraman.director); controls.syncDirector(); },
+    onSelectShot: (id) => { cameraman.select(camContext(), id); quotes?.setDirector(false); controls.syncDirector(); },
+    onToggleDirector: () => {
+      cameraman.setDirector(camContext(), !cameraman.director);
+      quotes?.setDirector(cameraman.director);
+      controls.syncDirector();
+    },
     read: () => ({
       t: tod.t, stars: tod.params.stars, sFront: state.sFront, speed: state.speed,
       valley: world.terrain.biomeAt(track.zOfS(state.sFront)).viaduct,
