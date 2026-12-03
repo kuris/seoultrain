@@ -1,4 +1,4 @@
-// Keyboard, mouse, touch, and the short on-screen label. Director mode and ?hud=0 show nothing at all.
+// Keyboard, mouse, touch, mobile virtual joystick, and the short on-screen label. Director mode and ?hud=0 show nothing at all.
 const HINT = 'C 운전실 · D 감독 모드 · 1–5 카메라 · WASD/방향키 객실 이동 · T 시간대 · F 날씨 · H 사진 · M 소리 · ? 도움말';
 const SHOT_KEYS = { Digit1: 'drone', Digit2: 'trackside', Digit3: 'bridge', Digit4: 'interior', Digit5: 'tunnel' };
 const SHOT_NAMES = { drone: '1  드론 뷰', trackside: '2  선로변', bridge: '3  한강철교', interior: '4  객실 창가', tunnel: '5  터널 출구' };
@@ -11,6 +11,72 @@ export function createControls({ element, hud, onGesture, onSelect, onCab, onDir
   let dragged = 0;
   let pressedAt = null;
   let hintTimer = 0;
+
+  // Mobile / touch virtual joystick for interior movement
+  const isTouchDevice = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  const joy = document.createElement('div');
+  joy.id = 'gl-joystick';
+  joy.setAttribute('aria-label', '객실 이동 조이스틱');
+  joy.innerHTML = '<div class="gl-joy-knob"></div>';
+  if (hud) document.body.appendChild(joy);
+  const joyKnob = joy.querySelector('.gl-joy-knob');
+  const joyMove = { forward: 0, right: 0 };
+  let joyPointerId = null;
+  const JOY_MAX_R = 38;
+
+  function resetJoystick() {
+    joyPointerId = null;
+    joyMove.forward = 0;
+    joyMove.right = 0;
+    joyKnob.style.transform = 'translate(0px, 0px)';
+  }
+
+  function updateJoystick(clientX, clientY) {
+    const rect = joy.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > JOY_MAX_R) {
+      dx = (dx / dist) * JOY_MAX_R;
+      dy = (dy / dist) * JOY_MAX_R;
+    }
+    joyKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+    const nx = dx / JOY_MAX_R;
+    const ny = -dy / JOY_MAX_R;
+    joyMove.right = Math.abs(nx) < 0.12 ? 0 : nx;
+    joyMove.forward = Math.abs(ny) < 0.12 ? 0 : ny;
+  }
+
+  joy.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    onGesture();
+    joyPointerId = e.pointerId;
+    joy.setPointerCapture?.(e.pointerId);
+    updateJoystick(e.clientX, e.clientY);
+  });
+  joy.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== joyPointerId) return;
+    e.stopPropagation();
+    updateJoystick(e.clientX, e.clientY);
+  });
+  joy.addEventListener('pointerup', (e) => {
+    if (e.pointerId !== joyPointerId) return;
+    e.stopPropagation();
+    resetJoystick();
+  });
+  joy.addEventListener('pointercancel', (e) => {
+    if (e.pointerId !== joyPointerId) return;
+    resetJoystick();
+  });
+
+  function syncMoveUI() {
+    if (!hud) return;
+    const showJoy = isTouchDevice && !!isInterior?.() && !isDirector() && !isPhoto?.();
+    joy.classList.toggle('show', showJoy);
+    if (!showJoy && joyPointerId !== null) resetJoystick();
+  }
 
   const root = document.createElement('div');
   root.id = 'hud';
@@ -37,6 +103,7 @@ export function createControls({ element, hud, onGesture, onSelect, onCab, onDir
       root.classList.remove('show');
       if (document.pointerLockElement) document.exitPointerLock();
     }
+    syncMoveUI();
   }
 
   addEventListener('keydown', (e) => {
@@ -62,7 +129,7 @@ export function createControls({ element, hud, onGesture, onSelect, onCab, onDir
     else if (SHOT_KEYS[e.code]) { onSelect(SHOT_KEYS[e.code]); syncDirector(); reveal(SHOT_NAMES[SHOT_KEYS[e.code]]); }
   });
   addEventListener('keyup', (e) => held.delete(e.code));
-  addEventListener('blur', () => { held.clear(); dragging = false; });
+  addEventListener('blur', () => { held.clear(); dragging = false; resetJoystick(); });
 
   element.addEventListener('pointerdown', (e) => {
     onGesture();
@@ -80,6 +147,7 @@ export function createControls({ element, hud, onGesture, onSelect, onCab, onDir
   });
   addEventListener('pointercancel', () => { dragging = false; });
   addEventListener('pointermove', (e) => {
+    if (e.pointerId === joyPointerId) return;
     const locked = document.pointerLockElement === element;
     if (!dragging && !locked) return;
     if (dragging && pressedAt) dragged = Math.max(dragged, Math.hypot(e.clientX - pressedAt.x, e.clientY - pressedAt.y));
@@ -97,14 +165,17 @@ export function createControls({ element, hud, onGesture, onSelect, onCab, onDir
       if (isInterior?.()) return 0;
       return (held.has('KeyW') ? 1 : 0) - (held.has('KeyS') ? 1 : 0);
     },
-    /** Interior walking axes from WASD and arrow keys. */
+    /** Interior walking axes from WASD, arrow keys, and mobile virtual joystick. */
     get move() {
+      const kf = (held.has('KeyW') || held.has('ArrowUp') ? 1 : 0) - (held.has('KeyS') || held.has('ArrowDown') ? 1 : 0);
+      const kr = (held.has('KeyD') || held.has('ArrowRight') ? 1 : 0) - (held.has('KeyA') || held.has('ArrowLeft') ? 1 : 0);
       return {
-        forward: (held.has('KeyW') || held.has('ArrowUp') ? 1 : 0) - (held.has('KeyS') || held.has('ArrowDown') ? 1 : 0),
-        right: (held.has('KeyD') || held.has('ArrowRight') ? 1 : 0) - (held.has('KeyA') || held.has('ArrowLeft') ? 1 : 0),
+        forward: Math.max(-1, Math.min(1, kf + joyMove.forward)),
+        right: Math.max(-1, Math.min(1, kr + joyMove.right)),
       };
     },
     reveal,
     syncDirector,
+    syncMoveUI,
   };
 }
