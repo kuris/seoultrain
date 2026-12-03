@@ -175,6 +175,7 @@ async function boot() {
     dwelling: false,
     dwellLeft: 0,
     finished: false,
+    visited: new Set(),
     announced: new Set(),
   };
 
@@ -235,6 +236,12 @@ async function boot() {
   function step(dt) {
     state.time += dt;
     const throttle = controls?.throttle ?? 0;
+    if (isRealRoute) {
+      while (routeCtrl.targetIdx < routeStations.length - 1 && state.sFront > routeStations[routeCtrl.targetIdx].s + 2.5) {
+        routeCtrl.visited.add(routeStations[routeCtrl.targetIdx].id);
+        routeCtrl.targetIdx++;
+      }
+    }
     if (throttle) {
       routeCtrl.dwelling = false;
       routeCtrl.finished = false;
@@ -253,7 +260,8 @@ async function boot() {
         const st = routeStations[routeCtrl.targetIdx];
         if (st) {
           const dist = st.s - state.sFront;
-          if (dist <= 2.2) {
+          if (!routeCtrl.visited.has(st.id) && dist >= -2.5 && dist <= 2.2) {
+            routeCtrl.visited.add(st.id);
             state.sFront = st.s;
             state.speed = 0;
             if (st.terminal) {
@@ -262,9 +270,12 @@ async function boot() {
               routeCtrl.dwelling = true;
               routeCtrl.dwellLeft = st.dwellSec || 5;
             }
-          } else if (dist < 280) {
+          } else if (!routeCtrl.visited.has(st.id) && dist > 2.2 && dist < 280) {
             const targetV = clamp(Math.sqrt(2 * 0.72 * dist), 1.6, CRUISE);
             state.speed += (targetV - state.speed) * (1 - Math.exp(-dt * 2.5));
+          } else if (st.terminal && dist <= 0) {
+            state.speed = 0;
+            routeCtrl.finished = true;
           } else {
             state.speed += (CRUISE - state.speed) * (1 - Math.exp(-dt * 1.1));
           }
