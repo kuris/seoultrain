@@ -37,6 +37,76 @@ const COMBO_POOLS = {
   clear_day: ['golden', 'bossa_sunset', 'acoustic_folk', 'citypop_drive', 'orchestral_hope'],
 };
 
+// Shared BGM state so a calm piano track can start during the initial loading screen and hand off seamlessly
+const bgm = {
+  el: null,
+  key: null,
+  combo: null,
+  vol: 0,
+  age: 0,
+  muted: false,
+  fadeTimer: 0,
+};
+
+function pickBgmKey(combo, excludeKey = null) {
+  const allKeys = Object.keys(BGM_URLS);
+  if (!allKeys.length) return null;
+  const pool = (COMBO_POOLS[combo] || allKeys).filter((k) => BGM_URLS[k]);
+  const candidates = pool.length ? pool : allKeys;
+  const filtered = candidates.length > 1 && excludeKey ? candidates.filter((k) => k !== excludeKey) : candidates;
+  return filtered[Math.floor(Math.random() * filtered.length)] ?? candidates[0];
+}
+
+function startTrack(key) {
+  if (!key || !BGM_URLS[key]) return;
+  if (bgm.el) {
+    try { bgm.el.pause(); bgm.el.src = ''; } catch {}
+  }
+  bgm.key = key;
+  bgm.vol = 0;
+  bgm.age = 0;
+  const a = new Audio(BGM_URLS[key]);
+  a.loop = Object.keys(BGM_URLS).length <= 1;
+  a.volume = 0;
+  a.addEventListener('ended', () => {
+    if (bgm.el !== a) return;
+    const next = pickBgmKey(bgm.combo || 'clear_day', bgm.key);
+    if (next) startTrack(next);
+  }, { once: true });
+  bgm.el = a;
+  a.play().catch(() => {});
+}
+
+/**
+ * Starts a calm piano track right on the initial loading screen (attempts autoplay and also unlocks on first gesture).
+ * Seamlessly hands off to the main ride's audio loop once loaded.
+ */
+export function startLoadingBgm() {
+  if (bgm.el || !Object.keys(BGM_URLS).length) return;
+  const pianoOrder = ['classical_piano', 'rain', 'snow', 'night', 'golden'];
+  const key = pianoOrder.find((k) => BGM_URLS[k]) ?? Object.keys(BGM_URLS)[0];
+  bgm.combo = 'rain_day';
+  startTrack(key);
+
+  clearInterval(bgm.fadeTimer);
+  bgm.fadeTimer = setInterval(() => {
+    if (!bgm.el || bgm.muted || document.hidden) return;
+    if (!bgm.el.paused) {
+      bgm.vol = Math.min(BGM_VOLUME * 0.85, bgm.vol + 0.015);
+      bgm.el.volume = bgm.vol;
+    }
+  }, 60);
+
+  const unlock = () => {
+    if (bgm.el && bgm.el.paused && !bgm.muted && !document.hidden) {
+      bgm.el.play().catch(() => {});
+    }
+  };
+  addEventListener('pointerdown', unlock, { passive: true });
+  addEventListener('keydown', unlock, { passive: true });
+  addEventListener('touchstart', unlock, { passive: true });
+}
+
 function requestBank() {
   return new Promise((resolve) => {
     let worker = null;
@@ -77,12 +147,9 @@ export async function create(ctx) {
   let reported = false;
   let sleepTimer = 0;
 
-  // Optional BGM player (for YuE2 tracks generated via tools/generate_bgm.py)
-  let bgmEl = null;
-  let bgmKey = null;
-  let bgmCombo = null;
-  let bgmVol = 0;
-  let bgmAge = 0;
+  // Hand off loading BGM timer once main loop takes over
+  clearInterval(bgm.fadeTimer);
+  bgm.fadeTimer = 0;
 
   const level = () => (muted || document.hidden ? 0 : 1);
 
@@ -99,63 +166,32 @@ export async function create(ctx) {
     return `clear_${tod}`;
   }
 
-  function pickBgmKey(combo, excludeKey = null) {
-    const allKeys = Object.keys(BGM_URLS);
-    if (!allKeys.length) return null;
-    const pool = (COMBO_POOLS[combo] || allKeys).filter((k) => BGM_URLS[k]);
-    const candidates = pool.length ? pool : allKeys;
-    const filtered = candidates.length > 1 && excludeKey ? candidates.filter((k) => k !== excludeKey) : candidates;
-    return filtered[Math.floor(Math.random() * filtered.length)] ?? candidates[0];
-  }
-
-  function startTrack(key) {
-    if (!key || !BGM_URLS[key]) return;
-    if (bgmEl) {
-      try { bgmEl.pause(); bgmEl.src = ''; } catch {}
-    }
-    bgmKey = key;
-    bgmVol = 0;
-    bgmAge = 0;
-    const a = new Audio(BGM_URLS[key]);
-    a.loop = Object.keys(BGM_URLS).length <= 1;
-    a.volume = 0;
-    a.addEventListener('ended', () => {
-      if (bgmEl !== a) return;
-      const next = pickBgmKey(bgmCombo || 'clear_day', bgmKey);
-      if (next) startTrack(next);
-    }, { once: true });
-    bgmEl = a;
-    a.play().catch(() => {});
-  }
-
   function updateBgm(frame) {
     if (!audio || audio.state !== 'running') return;
     const dt = Math.min(frame?.dt || 1 / 60, 0.1);
-    bgmAge += dt;
+    bgm.age += dt;
 
     const combo = pickCombo(frame);
-    if (!bgmKey) {
-      bgmCombo = combo;
+    if (!bgm.key) {
+      bgm.combo = combo;
       const next = pickBgmKey(combo, null);
       if (next) startTrack(next);
-    } else if (combo !== bgmCombo) {
-      bgmCombo = combo;
+    } else if (combo !== bgm.combo) {
+      bgm.combo = combo;
       const pool = (COMBO_POOLS[combo] || []).filter((k) => BGM_URLS[k]);
-      const fitsCurrent = pool.includes(bgmKey);
-      // In Director mode, rotate to a fresh matching track once current track has played a bit;
-      // in Manual mode, switch immediately whenever user selects a contrasting weather/time.
-      const shouldSwitch = !frame?.director ? !fitsCurrent : (bgmAge >= MIN_DIRECTOR_TRACK_SEC || !fitsCurrent);
+      const fitsCurrent = pool.includes(bgm.key);
+      const shouldSwitch = !frame?.director ? !fitsCurrent : (bgm.age >= MIN_DIRECTOR_TRACK_SEC || !fitsCurrent);
       if (shouldSwitch) {
-        const next = pickBgmKey(combo, bgmKey);
-        if (next && next !== bgmKey) startTrack(next);
+        const next = pickBgmKey(combo, bgm.key);
+        if (next && next !== bgm.key) startTrack(next);
       }
     }
 
-    if (bgmEl) {
+    if (bgm.el) {
       const target = level() * BGM_VOLUME;
-      bgmVol += (target - bgmVol) * (1 - Math.exp(-dt * 2.0));
-      bgmEl.volume = Math.max(0, Math.min(1, bgmVol));
-      if (target > 0.005 && bgmEl.paused && !document.hidden) bgmEl.play().catch(() => {});
+      bgm.vol += (target - bgm.vol) * (1 - Math.exp(-dt * 2.0));
+      bgm.el.volume = Math.max(0, Math.min(1, bgm.vol));
+      if (target > 0.005 && bgm.el.paused && !document.hidden) bgm.el.play().catch(() => {});
     }
   }
 
@@ -203,7 +239,7 @@ export async function create(ctx) {
       wire();
     }
     if (audio.state !== 'running' && !document.hidden) audio.resume().catch(() => {});
-    if (bgmEl && bgmEl.paused && !muted && !document.hidden) bgmEl.play().catch(() => {});
+    if (bgm.el && bgm.el.paused && !muted && !document.hidden) bgm.el.play().catch(() => {});
   }
 
   // A hidden tab freezes the picture, so the sound fades out and rests with it.
@@ -212,16 +248,16 @@ export async function create(ctx) {
     clearTimeout(sleepTimer);
     if (document.hidden) {
       engine?.setLevel(0, 0.05);
-      if (bgmEl) bgmEl.volume = 0;
+      if (bgm.el) bgm.el.volume = 0;
       sleepTimer = setTimeout(() => {
         audio.suspend().catch(() => {});
-        bgmEl?.pause();
+        bgm.el?.pause();
       }, 350);
     } else {
       audio.resume().catch(() => {});
       engine?.jump();
       engine?.setLevel(level(), 0.25);
-      if (bgmEl && !muted) bgmEl.play().catch(() => {});
+      if (bgm.el && !muted) bgm.el.play().catch(() => {});
     }
   });
 
@@ -247,11 +283,12 @@ export async function create(ctx) {
         return false;
       }
       muted = !muted;
+      bgm.muted = muted;
       engine?.setLevel(level(), muted ? 0.035 : 0.12);
-      if (bgmEl) bgmEl.volume = muted ? 0 : BGM_VOLUME;
+      if (bgm.el) bgm.el.volume = muted ? 0 : BGM_VOLUME;
       return muted;
     },
     /** For capture and test tools. */
-    debug: () => ({ audio, engine, bank, muted, unavailable, bgmKey, bgmCombo, bgmAvailable: Object.keys(BGM_URLS) }),
+    debug: () => ({ audio, engine, bank, muted, unavailable, bgmKey: bgm.key, bgmCombo: bgm.combo, bgmAvailable: Object.keys(BGM_URLS) }),
   };
 }

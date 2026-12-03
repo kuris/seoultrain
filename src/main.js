@@ -5,7 +5,7 @@ import { create as createStructures } from '@mod/structures';
 import { create as createVegetation } from '@mod/vegetation';
 import { create as createWater } from '@mod/water';
 import { create as createEffects } from '@mod/effects';
-import { create as createAudio } from '@mod/audio';
+import { create as createAudio, startLoadingBgm } from '@mod/audio';
 import { createRenderer, createPipeline, pixelRatioFor } from './render/pipeline.js';
 import { createNoiseTextures } from './render/noise-textures.js';
 import { createAtmosphere } from './render/atmosphere.js';
@@ -65,6 +65,7 @@ function showFailure(error) {
 
 async function boot() {
   const started = performance.now();
+  startLoadingBgm();
   await loader.stage('boiler');
   const renderer = await createRenderer({ trackTimestamp: params.has('perf') });
   const info = renderer.backend.device.adapterInfo;
