@@ -167,7 +167,7 @@ export function createCameraman({ camera, shots, streamer, world, seed = 11 }) {
     frame(ctx, dt, originZ) {
       out.up.set(0, 1, 0);
       out.roll = 0;
-      rig.update(ctx, dt, elapsed, out);
+      rig.update({ ...ctx, lookYaw: look.yaw }, dt, elapsed, out);
       truePosition.copy(out.position);
       camera.position.set(out.position.x, out.position.y, out.position.z - originZ);
       camera.up.copy(out.up);

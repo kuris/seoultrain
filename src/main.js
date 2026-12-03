@@ -25,6 +25,7 @@ import { createControls } from './ui/controls.js';
 import { createHud } from './ui/hud.js';
 import { createLoader } from './ui/loader.js';
 import { createFilm } from './capture/film.js';
+import { createPrecipitation } from './effects/precipitation.js';
 import { clamp } from './core/math.js';
 
 const params = new URLSearchParams(location.search);
@@ -100,6 +101,8 @@ async function boot() {
     { id: 'cloudy', label: '구름 많음', cloudAmount: 0.82, fogMul: 1.25, valleyMul: 1.15, sunMul: 0.65, hemiMul: 1.15, glowMul: 0.78 },
     { id: 'misty', label: '한강 물안개', cloudAmount: 0.56, fogMul: 2.2, valleyMul: 2.8, sunMul: 0.84, hemiMul: 1.08, glowMul: 1.32 },
     { id: 'overcast', label: '흐림', cloudAmount: 0.96, fogMul: 1.75, valleyMul: 1.9, sunMul: 0.34, hemiMul: 1.28, glowMul: 0.45 },
+    { id: 'rain', label: '비', cloudAmount: 0.94, fogMul: 2.1, valleyMul: 2.3, sunMul: 0.28, hemiMul: 1.3, glowMul: 0.35 },
+    { id: 'snow', label: '눈', cloudAmount: 0.90, fogMul: 2.4, valleyMul: 2.5, sunMul: 0.42, hemiMul: 1.45, glowMul: 0.5 },
   ];
   let weatherIdx = 0;
   const envParams = {};
@@ -153,6 +156,7 @@ async function boot() {
 
   const shots = createShots({ world, consist });
   const cameraman = createCameraman({ camera, shots, streamer, world });
+  const precipitation = createPrecipitation();
 
   const state = {
     sFront: track.sOfZ(START_Z), speed: CRUISE, time: 0, timeScale: 1, manualDrive: false,
@@ -162,6 +166,7 @@ async function boot() {
   const camContext = () => ({
     sFront: state.sFront,
     speed: state.speed,
+    move: controls?.move,
     apply(s) {
       state.sFront = s;
       consist.update(s, state.time, state.speed);
@@ -177,7 +182,7 @@ async function boot() {
 
   const frame = {
     dt: 0, time: 0, sFront: 0, speed: 0, originZ: 0, camera, cameraTrue: cameraman.truePosition,
-    shotId: 'drone', interior: false, tunnelFactor: 0, trainInTunnel: false, params: tod.params, director: false,
+    shotId: 'drone', interior: false, tunnelFactor: 0, trainInTunnel: false, weather: 'clear', params: tod.params, director: false,
     jumped: false, cut: 0, clearPoles: null,
   };
 
@@ -245,12 +250,14 @@ async function boot() {
     frame.jumped = state.jumped;
     frame.cut = cameraman.cuts;
     frame.clearPoles = cameraman.rig?.clearPoles ?? null;
+    frame.weather = WEATHER_PRESETS[weatherIdx].id;
     if (state.jumped) {
       for (const m of moduleList) m.onJump?.(frame);
       state.envDirty = true;
       state.jumped = false;
     }
     for (const m of moduleList) m.update?.(frame);
+    precipitation.update(frame);
     atmosphere.follow(cameraTrue, camera, canvas.height);
     atmosphere.update(dt, tod.params, state.envDirty);
     state.envDirty = false;
@@ -362,6 +369,7 @@ async function boot() {
     weatherIdx = (weatherIdx + 1) % WEATHER_PRESETS.length;
     state.envDirty = true;
     const wx = WEATHER_PRESETS[weatherIdx];
+    precipitation.setMode(wx.id);
     controls?.reveal(`날씨 · ${wx.label}`, 2.2);
     return wx.label;
   }
@@ -384,6 +392,7 @@ async function boot() {
     onCycleWeather: cycleWeather,
     onLook: (dx, dy) => cameraman.addLook(dx, dy),
     isDirector: () => cameraman.director,
+    isInterior: () => cameraman.targetId === 'interior',
     isPhoto: () => hud.photo,
     onPhoto: () => hud.togglePhoto(),
     onLeavePhoto: () => hud.setPhoto(false),
@@ -396,12 +405,16 @@ async function boot() {
     onGesture: () => audio.start?.(),
     onCycleTime: cycleTime,
     onCycleWeather: cycleWeather,
+    onSelectShot: (id) => { cameraman.select(camContext(), id); controls.syncDirector(); },
+    onToggleDirector: () => { cameraman.setDirector(camContext(), !cameraman.director); controls.syncDirector(); },
     read: () => ({
       t: tod.t, stars: tod.params.stars, sFront: state.sFront, speed: state.speed,
       valley: world.terrain.biomeAt(track.zOfS(state.sFront)).viaduct,
       weatherName: WEATHER_PRESETS[weatherIdx].label,
     }),
     inCab: () => cameraman.targetId === 'cab',
+    currentShot: () => cameraman.targetId,
+    isDirector: () => cameraman.director,
     sound: {
       state() {
         const d = audio.debug?.();

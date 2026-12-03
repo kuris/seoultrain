@@ -57,6 +57,26 @@ export function createAmbience(graph, { random, record }) {
   const leafHP = graph.filter('highpass', 3300, 0.7, leafLP);
   graph.loop(buffers.roarA, leafHP, 6.2, 2.3);
 
+  // ---- rain: exterior stereo rain sheet + interior glass/roof patter
+  const rainSheet = (buffer, pan, offset, rate) => {
+    const out = graph.panner(graph.buses.wind, pan);
+    const gain = graph.gain(0, out);
+    const lp = graph.filter('lowpass', 8600, 0.6, gain);
+    const hp = graph.filter('highpass', 1400, 0.6, lp);
+    graph.loop(buffer, hp, offset, rate);
+    return gain;
+  };
+  const rainExtL = rainSheet(buffers.hiss, -0.65, 0.4, 1.0);
+  const rainExtR = rainSheet(buffers.hiss, 0.65, 2.7, 0.97);
+  const rainBody = graph.gain(0, graph.buses.wind);
+  const rainBodyLP = graph.filter('lowpass', 950, 0.65, rainBody);
+  graph.loop(buffers.roarA, rainBodyLP, 1.8, 1.15);
+
+  const rainCabGain = graph.gain(0, graph.buses.cabin);
+  const rainCabLP = graph.filter('lowpass', 5200, 0.7, rainCabGain);
+  const rainCabHP = graph.filter('highpass', 1800, 0.7, rainCabLP);
+  graph.loop(buffers.jitter, rainCabHP, 0.9, 1.35);
+
   // ---- crickets: two meadows of different lengths, so the pattern never visibly repeats
   const cricketGain = graph.gain(0, graph.buses.crickets);
   const meadowB = graph.gain(0.75, cricketGain);
@@ -115,6 +135,15 @@ export function createAmbience(graph, { random, record }) {
     const dusk = smoothstep(0.33, 0.68, S.t);
     const swell = 0.82 + 0.18 * drift(S.now * 0.21, 33);
     ramp(cricketGain.gain, 0.19 * dusk * swell * (inside ? 0.7 : 1), S.now, 0.4);
+
+    // ---- rain
+    const raining = S.weather === 'rain' ? 1 : 0;
+    const rainAir = raining * (1 - 0.85 * S.tunnel);
+    const rainSweep = 0.75 + 0.45 * clamp(S.v / 26, 0, 1);
+    ramp(rainExtL.gain, rainAir * (inside ? 0.14 : 0.34), S.now, 0.25);
+    ramp(rainExtR.gain, rainAir * (inside ? 0.14 : 0.34), S.now, 0.25);
+    ramp(rainBody.gain, rainAir * (inside ? 0.18 : 0.22), S.now, 0.25);
+    ramp(rainCabGain.gain, inside ? rainAir * 0.24 * rainSweep : 0, S.now, 0.18);
 
     // ---- birds
     const openAir = 1 - S.tunnel;

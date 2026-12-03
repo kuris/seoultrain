@@ -119,6 +119,7 @@ export function createEngine(audio, { bank, world, consist, output = audio.desti
     S.sFront = frame.sFront;
     S.interior = !!frame.interior;
     S.t = frame.params.t;
+    S.weather = frame.weather || 'clear';
     S.fresh = jumped;
 
     if (jumped || resync || cut) {

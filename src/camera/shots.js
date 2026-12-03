@@ -385,13 +385,40 @@ export function createShots({ world, consist }) {
       const zk = COACH.windowCentres[opts.bay ?? rng.int(2, 4)];
       const eye = new THREE.Vector3(), aim = new THREE.Vector3();
       const q = new THREE.Quaternion();
+      let walkX = variant === 0 ? -side * 0.90 : -side * 0.28;
+      let walkZ = variant === 0 ? zk + 0.72 : zk + 1.45;
+      let walked = false;
+      const baseDirX = variant === 0 ? side * 2.25 : side * 1.20;
+      const baseDirZ = variant === 0 ? -1.24 : -2.80;
+      const baseLen = Math.hypot(baseDirX, baseDirZ) || 1;
+      const bdx = baseDirX / baseLen;
+      const bdz = baseDirZ / baseLen;
       return {
-        look: { yaw: 2.5, pitch: 0.78 },
+        look: { yaw: Math.PI, pitch: 0.78 },
         interior: true,
         update(ctx, dt, t, out) {
           const u = smootherstep(0, 1, t / 11);
           const breathe = Math.sin(t * 0.65) * 0.010;
-          if (variant === 0) {
+          const mv = ctx.move;
+          if (mv && (mv.forward || mv.right)) {
+            walked = true;
+            const yaw = ctx.lookYaw ?? 0;
+            const cY = Math.cos(yaw), sY = Math.sin(yaw);
+            const fwdX = bdx * cY + bdz * sY;
+            const fwdZ = -bdx * sY + bdz * cY;
+            const rightX = -fwdZ;
+            const rightZ = fwdX;
+            const dx = fwdX * mv.forward + rightX * mv.right;
+            const dz = fwdZ * mv.forward + rightZ * mv.right;
+            const len = Math.hypot(dx, dz) || 1;
+            const step = 2.3 * Math.min(dt || 0.016, 0.05);
+            walkX = clamp(walkX + (dx / len) * step, -1.04, 1.04);
+            walkZ = clamp(walkZ + (dz / len) * step, -8.8, 8.8);
+          }
+          if (walked) {
+            eye.set(walkX, COACH.floorY + 1.48 + breathe, walkZ);
+            aim.set(walkX + bdx * 2.5, COACH.floorY + 1.44 + breathe * 0.5, walkZ + bdz * 2.5);
+          } else if (variant === 0) {
             // Seated on the longitudinal subway bench, looking across the aisle through the wide opposite windows
             // with hanging handstraps, stanchion poles and the Han River / Hangang Bridge sliding past outside.
             eye.set(-side * (0.90 - 0.03 * u), COACH.floorY + 1.18 + breathe, zk + 0.72 - 0.14 * u);
@@ -406,7 +433,7 @@ export function createShots({ world, consist }) {
           consist.localToWorld(CAMERA_COACH, aim.x, aim.y, aim.z, out.target);
           q.copy(consist.vehicles[CAMERA_COACH].quaternion);
           out.up.set(0, 1, 0).applyQuaternion(q);
-          out.fov = variant === 0 ? 62 : 58;
+          out.fov = walked ? 62 : (variant === 0 ? 62 : 58);
           out.near = 0.05;
         },
       };

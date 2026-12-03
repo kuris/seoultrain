@@ -61,11 +61,14 @@
     .gl-gauge { --at: 0; position: relative; height: 7px; margin-top: 9px; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.75));
                 background: repeating-linear-gradient(90deg, rgba(246, 236, 218, 0.5) 0 1px, transparent 1px calc((100% - 1px) / 13)) bottom / 100% 4px no-repeat; }
     .gl-gauge i { position: absolute; left: 0; bottom: 0; height: 1.5px; width: calc(var(--at) * 100%); background: var(--gl-gold); transition: width 0.12s linear; }
-    .gl-buttons { left: var(--gl-edge); bottom: var(--gl-edge); display: flex; gap: 10px; }
-    .gl-buttons button { position: relative; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; pointer-events: auto; cursor: pointer;
-                         color: var(--gl-ink); background: rgba(18, 11, 6, 0.38); border: 1px solid rgba(217, 181, 110, 0.55); border-radius: 3px;
-                         transition: background-color 0.2s ease, border-color 0.2s ease; }
-    .gl-buttons button:hover { background: rgba(18, 11, 6, 0.62); border-color: var(--gl-gold); }
+    .gl-buttons { left: var(--gl-edge); bottom: var(--gl-edge); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: calc(100vw - 240px); }
+    .gl-buttons button { position: relative; width: 42px; height: 42px; padding: 0; display: grid; place-items: center; pointer-events: auto; cursor: pointer;
+                         color: var(--gl-ink); background: rgba(18, 11, 6, 0.42); border: 1px solid rgba(217, 181, 110, 0.5); border-radius: 3px;
+                         transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease; }
+    .gl-buttons button.gl-cam { width: auto; min-width: 42px; padding: 0 11px; font: 500 12px/1 var(--gl-sans); letter-spacing: 0.02em; white-space: nowrap; }
+    .gl-buttons button.gl-cam.active { background: rgba(217, 181, 110, 0.28); border-color: var(--gl-gold); color: #fff7e6; }
+    .gl-buttons .gl-sep { width: 1px; height: 24px; background: rgba(217, 181, 110, 0.35); margin: 0 2px; }
+    .gl-buttons button:hover { background: rgba(18, 11, 6, 0.68); border-color: var(--gl-gold); }
     .gl-buttons button:active { transform: translateY(1px); background: rgba(217, 181, 110, 0.26); }
     .gl-buttons button:focus-visible { outline: 2px solid var(--gl-gold); outline-offset: 3px; }
     .gl-buttons button:disabled { opacity: 0.4; cursor: default; }
@@ -84,7 +87,7 @@
                          background: radial-gradient(closest-side, rgba(18, 11, 6, 0.72), rgba(18, 11, 6, 0.46) 56%, rgba(18, 11, 6, 0)); }
     #gl-cabkey kbd { display: grid; place-items: center; width: 24px; height: 24px; font: 600 12px/1 var(--gl-sans); color: #f0d697;
                      background: rgba(18, 11, 6, 0.55); border: 1px solid var(--gl-gold); border-radius: 3px; }
-    #gl-hud { z-index: 1; }   /* a button's tooltip passes over the cab key */
+    #gl-hud { z-index: 2; }   /* a button's tooltip passes over the cab key and precipitation */
 
     #gl-toast { position: fixed; left: 50%; bottom: calc(var(--gl-edge) + 8px); transform: translateX(-50%); white-space: nowrap; pointer-events: none;
                 color: var(--gl-ink); font: 400 12.5px/1 var(--gl-sans); letter-spacing: 0.05em; padding: 9px 16px; background: rgba(18, 11, 6, 0.6);

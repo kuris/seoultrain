@@ -102,9 +102,17 @@ const MARKUP = `
     <button type="button" class="gl-sound"></button>
     <button type="button" class="gl-tod" aria-label="시간대 변경" data-tip="시간대 · T">${icon('time')}</button>
     <button type="button" class="gl-wx" aria-label="날씨 변경" data-tip="날씨 · F">${icon('weather')}</button>
+    <span class="gl-sep" aria-hidden="true"></span>
+    <button type="button" class="gl-cam" data-shot="drone" data-tip="드론 뷰 · 1">1 드론</button>
+    <button type="button" class="gl-cam" data-shot="trackside" data-tip="선로변 · 2">2 선로</button>
+    <button type="button" class="gl-cam" data-shot="bridge" data-tip="한강철교 · 3">3 철교</button>
+    <button type="button" class="gl-cam" data-shot="interior" data-tip="객실 창가 · 4 (WASD/방향키 이동)">4 객실</button>
+    <button type="button" class="gl-cam" data-shot="tunnel" data-tip="터널 출구 · 5">5 터널</button>
+    <button type="button" class="gl-cam" data-shot="cab" data-tip="운전실 · C">C 운전실</button>
+    <button type="button" class="gl-cam gl-dir" data-tip="감독 모드 · D">D 감독</button>
   </nav>`;
 
-export function createHud({ enabled, world, read, inCab, topSpeed, trainLength, sound, onGesture, onCycleTime, onCycleWeather }) {
+export function createHud({ enabled, world, read, inCab, currentShot, isDirector, topSpeed, trainLength, sound, onGesture, onCycleTime, onCycleWeather, onSelectShot, onToggleDirector }) {
   if (!enabled) return { update() {}, show() {}, setPhoto() {}, togglePhoto() {}, get photo() { return false; } };
 
   // The way into the cab and out again. It stands apart from the rest of the HUD, which waits a moment
@@ -137,8 +145,9 @@ export function createHud({ enabled, world, read, inCab, topSpeed, trainLength, 
   const el = {
     time: $('.gl-time'), phase: $('.gl-phase'), weather: $('.gl-weather'), name: $('.gl-name'), distance: $('.gl-distance'),
     approach: $('.gl-approach'), kmh: $('.gl-kmh'), gauge: $('.gl-gauge'), photo: $('.gl-photo'), sound: $('.gl-sound'),
-    tod: $('.gl-tod'), wx: $('.gl-wx'), sky: $('.gl-sky'),
+    tod: $('.gl-tod'), wx: $('.gl-wx'), sky: $('.gl-sky'), dir: $('.gl-dir'),
   };
+  const camButtons = [...root.querySelectorAll('.gl-cam[data-shot]')];
   const nextStation = createStationFinder(world, trainLength);
   const shown = new Map();
   /** Touch the page only when a value really changes. */
@@ -230,10 +239,27 @@ export function createHud({ enabled, world, read, inCab, topSpeed, trainLength, 
   press(el.sound, () => { sound.toggle(); syncSound(); });
   press(el.tod, () => { onGesture(); onCycleTime?.(); refresh(); });
   press(el.wx, () => { onGesture(); onCycleWeather?.(); refresh(); });
+  for (const btn of camButtons) {
+    press(btn, () => { onGesture(); onSelectShot?.(btn.dataset.shot); syncCams(); });
+  }
+  press(el.dir, () => { onGesture(); onToggleDirector?.(); syncCams(); });
+
+  function syncCams() {
+    const active = currentShot?.() || '';
+    const dir = !!isDirector?.();
+    for (const btn of camButtons) {
+      const on = !dir && btn.dataset.shot === active;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    }
+    el.dir.classList.toggle('active', dir);
+    el.dir.setAttribute('aria-pressed', String(dir));
+  }
 
   return {
     update(now) {
       syncCabKey();   // every frame, so that it answers the key at once
+      syncCams();
       // Nothing is on screen in director or photo mode, so nothing is worked out.
       if (photo || now - last < 100 || document.body.classList.contains('director')) return;
       last = now;

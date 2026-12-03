@@ -1,10 +1,11 @@
 // Keyboard, mouse, touch, and the short on-screen label. Director mode and ?hud=0 show nothing at all.
-const HINT = 'C 운전실 · D 감독 모드 · 1–5 카메라 · T 시간대 · F 날씨 · W / S 가감속 · H 사진 모드 · M 소리 · ? 도움말';
+const HINT = 'C 운전실 · D 감독 모드 · 1–5 카메라 · WASD/방향키 객실 이동 · T 시간대 · F 날씨 · H 사진 · M 소리 · ? 도움말';
 const SHOT_KEYS = { Digit1: 'drone', Digit2: 'trackside', Digit3: 'bridge', Digit4: 'interior', Digit5: 'tunnel' };
 const SHOT_NAMES = { drone: '1  드론 뷰', trackside: '2  선로변', bridge: '3  한강철교', interior: '4  객실 창가', tunnel: '5  터널 출구' };
+const MOVE_KEYS = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const CLICK_SLOP = 6;   // pixels a press may wander and still count as a click or a tap
 
-export function createControls({ element, hud, onGesture, onSelect, onCab, onDirector, onMute, onCycleTime, onCycleWeather, onLook, isDirector, isPhoto, onPhoto, onLeavePhoto }) {
+export function createControls({ element, hud, onGesture, onSelect, onCab, onDirector, onMute, onCycleTime, onCycleWeather, onLook, isDirector, isInterior, isPhoto, onPhoto, onLeavePhoto }) {
   const held = new Set();
   let dragging = false;
   let dragged = 0;
@@ -41,6 +42,12 @@ export function createControls({ element, hud, onGesture, onSelect, onCab, onDir
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     onGesture();
+    const interior = !!isInterior?.();
+    if (interior && MOVE_KEYS.has(e.code)) {
+      if (e.code.startsWith('Arrow')) e.preventDefault();
+      held.add(e.code);
+      return;
+    }
     if (e.code === 'KeyW' || e.code === 'KeyS') { held.add(e.code); return; }
     if (e.repeat) return;
     // C goes into the driver's cab, and from the cab back out to the drone. `onCab` says where it is headed.
@@ -85,8 +92,18 @@ export function createControls({ element, hud, onGesture, onSelect, onCab, onDir
   if (hud) setTimeout(() => reveal('수동 모드', 7, true), 1400);
 
   return {
-    /** -1..1 throttle from W/S. */
-    get throttle() { return (held.has('KeyW') ? 1 : 0) - (held.has('KeyS') ? 1 : 0); },
+    /** -1..1 throttle from W/S (disabled in interior view so W/S walks instead). */
+    get throttle() {
+      if (isInterior?.()) return 0;
+      return (held.has('KeyW') ? 1 : 0) - (held.has('KeyS') ? 1 : 0);
+    },
+    /** Interior walking axes from WASD and arrow keys. */
+    get move() {
+      return {
+        forward: (held.has('KeyW') || held.has('ArrowUp') ? 1 : 0) - (held.has('KeyS') || held.has('ArrowDown') ? 1 : 0),
+        right: (held.has('KeyD') || held.has('ArrowRight') ? 1 : 0) - (held.has('KeyA') || held.has('ArrowLeft') ? 1 : 0),
+      };
+    },
     reveal,
     syncDirector,
   };
