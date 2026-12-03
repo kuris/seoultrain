@@ -13,8 +13,8 @@
     :root { --gl-ink: #f6ecda; --gl-gold: #d9b56e; --gl-edge: clamp(16px, 2.4vw, 34px);
             --gl-serif: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; --gl-sans: "Segoe UI", system-ui, sans-serif; }
     /* The camera's name and the key hint: they come and go along the bottom, between the buttons and the speed. */
-    #hud { position: fixed; left: 50%; bottom: var(--gl-edge); transform: translateX(-50%); width: max-content;
-           max-width: calc(100vw - 480px); text-align: center; pointer-events: none; color: var(--gl-ink); font: 400 12px/1.6 var(--gl-sans);
+    #hud { position: fixed; left: 50%; bottom: calc(var(--gl-edge) + 58px); transform: translateX(-50%); width: max-content;
+           max-width: calc(100vw - 380px); text-align: center; pointer-events: none; color: var(--gl-ink); font: 400 12px/1.6 var(--gl-sans);
            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8), 0 0 14px rgba(18, 10, 4, 0.8); opacity: 0; transition: opacity 0.6s ease; letter-spacing: 0.03em; }
     #hud::before { content: ""; position: absolute; inset: -16px -54px; z-index: -1;
                    background: radial-gradient(closest-side, rgba(18, 11, 6, 0.5), rgba(18, 11, 6, 0.3) 55%, rgba(18, 11, 6, 0)); }
@@ -61,11 +61,11 @@
     .gl-gauge { --at: 0; position: relative; height: 7px; margin-top: 9px; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.75));
                 background: repeating-linear-gradient(90deg, rgba(246, 236, 218, 0.5) 0 1px, transparent 1px calc((100% - 1px) / 13)) bottom / 100% 4px no-repeat; }
     .gl-gauge i { position: absolute; left: 0; bottom: 0; height: 1.5px; width: calc(var(--at) * 100%); background: var(--gl-gold); transition: width 0.12s linear; }
-    .gl-buttons { left: var(--gl-edge); bottom: var(--gl-edge); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: calc(100vw - 240px); }
-    .gl-buttons button { position: relative; width: 42px; height: 42px; padding: 0; display: grid; place-items: center; pointer-events: auto; cursor: pointer;
+    .gl-buttons { left: var(--gl-edge); bottom: var(--gl-edge); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: calc(100vw - 220px); }
+    .gl-buttons button { position: relative; width: 38px; height: 38px; padding: 0; display: grid; place-items: center; pointer-events: auto; cursor: pointer;
                          color: var(--gl-ink); background: rgba(18, 11, 6, 0.42); border: 1px solid rgba(217, 181, 110, 0.5); border-radius: 3px;
                          transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease; }
-    .gl-buttons button.gl-cam { width: auto; min-width: 42px; padding: 0 11px; font: 500 12px/1 var(--gl-sans); letter-spacing: 0.02em; white-space: nowrap; }
+    .gl-buttons button.gl-cam { width: auto; min-width: 38px; padding: 0 9px; font: 500 11.5px/1 var(--gl-sans); letter-spacing: 0.015em; white-space: nowrap; }
     .gl-buttons button.gl-cam.active { background: rgba(217, 181, 110, 0.28); border-color: var(--gl-gold); color: #fff7e6; }
     .gl-buttons .gl-sep { width: 1px; height: 24px; background: rgba(217, 181, 110, 0.35); margin: 0 2px; }
     .gl-buttons button:hover { background: rgba(18, 11, 6, 0.68); border-color: var(--gl-gold); }
@@ -137,9 +137,10 @@
 
     /* Small windows: only the short label, which fits between the buttons and the speed without covering the train.
        The full key list would not fit there, so it moves up above them only when it is asked for. */
-    @media (max-width: 1000px), (max-height: 560px) {
-      #hud { max-width: calc(100vw - 340px); }
-      #hud.keys { bottom: calc(var(--gl-edge) + 92px); max-width: calc(100vw - 32px); }
+    @media (max-width: 1180px), (max-height: 560px) {
+      #hud { bottom: calc(var(--gl-edge) + 104px); max-width: calc(100vw - 340px); }
+      #hud.keys { bottom: calc(var(--gl-edge) + 108px); max-width: calc(100vw - 32px); }
+      #gl-cabkey { bottom: calc(var(--gl-edge) + 98px); }
     }
     @media (max-width: 640px) {
       .gl-time { font-size: 28px; } .gl-weather { font-size: 11.5px; min-width: 0; } .gl-rule-v { height: 30px; } .gl-sky { gap: 9px; }
@@ -147,7 +148,7 @@
       /* the shade still starts at the very top of the window, so it cannot show a straight upper edge */
       #gl-hud section.gl-station::before { top: calc(-1 * var(--gl-edge) - 62px); height: 312px; }
       .gl-kmh { font-size: 38px; } .gl-speed { width: 130px; }
-      #hud:not(.keys) { bottom: calc(var(--gl-edge) + 92px); max-width: calc(100vw - 32px); }
+      #hud:not(.keys) { bottom: calc(var(--gl-edge) + 112px); max-width: calc(100vw - 32px); }
     }
     #failure { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
                color: #f6ead6; background: #14100c; font: 15px/1.6 system-ui, sans-serif; padding: 32px; text-align: center; }
