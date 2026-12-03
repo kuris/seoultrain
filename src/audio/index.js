@@ -1,13 +1,14 @@
 // The soundtrack of the ride, synthesised entirely with Web Audio: no files, no worklets, no module
 // workers, so it runs from file://. A classic inline worker renders the samples while the ride loads;
 // the AudioContext waits for a first gesture. Optional YuE2-generated BGM MP3s in src/assets/audio/
-// are automatically bundled when present.
+// are automatically bundled when present and matched to weather + time-of-day combinations.
 import BankWorker from './bank-worker.js?worker&inline';
 import { buildBank, IMPULSE_RATE } from './bank.js';
 import { createEngine } from './engine.js';
 
 const GESTURE_MS = 120;
-const BGM_VOLUME = 0.24;
+const BGM_VOLUME = 0.25;
+const MIN_DIRECTOR_TRACK_SEC = 18;
 
 // Automatically bundles any YuE2-generated BGM tracks (src/assets/audio/bgm_*.mp3) into the single-file build.
 const bgmModules = import.meta.glob('../assets/audio/bgm_*.mp3', { eager: true, import: 'default' });
@@ -17,6 +18,24 @@ const BGM_URLS = Object.fromEntries(
     return [match ? match[1] : path, url];
   }),
 );
+
+// Curated track pools for every weather × time-of-day combination (works in both Manual & Director modes)
+const COMBO_POOLS = {
+  storm_night: ['rainy_jazz', 'rain', 'synthwave_night', 'orchestral_hope'],
+  storm_day: ['rain', 'orchestral_hope', 'rainy_jazz', 'classical_piano'],
+  rain_night: ['rainy_jazz', 'rain', 'lofi_cafe', 'jazz_lounge'],
+  rain_day: ['rain', 'classical_piano', 'lofi_cafe', 'acoustic_folk'],
+  snow_night: ['snow', 'ambient_dawn', 'classical_piano', 'jazz_lounge'],
+  snow_day: ['snow', 'orchestral_hope', 'ambient_dawn', 'classical_piano'],
+  wind_night: ['synthwave_night', 'citypop_drive', 'jazz_lounge', 'night'],
+  wind_day: ['citypop_drive', 'bossa_sunset', 'acoustic_folk', 'orchestral_hope'],
+  misty_night: ['ambient_dawn', 'night', 'classical_piano', 'lofi_cafe'],
+  misty_day: ['ambient_dawn', 'classical_piano', 'bossa_sunset', 'acoustic_folk'],
+  cloudy_night: ['lofi_cafe', 'jazz_lounge', 'night', 'rainy_jazz'],
+  cloudy_day: ['lofi_cafe', 'acoustic_folk', 'classical_piano', 'bossa_sunset'],
+  clear_night: ['night', 'citypop_drive', 'synthwave_night', 'jazz_lounge'],
+  clear_day: ['golden', 'bossa_sunset', 'acoustic_folk', 'citypop_drive', 'orchestral_hope'],
+};
 
 function requestBank() {
   return new Promise((resolve) => {
@@ -61,30 +80,29 @@ export async function create(ctx) {
   // Optional BGM player (for YuE2 tracks generated via tools/generate_bgm.py)
   let bgmEl = null;
   let bgmKey = null;
-  let bgmMood = null;
+  let bgmCombo = null;
   let bgmVol = 0;
-
-  const MOOD_POOLS = {
-    rain: ['rain', 'rainy_jazz', 'classical_piano', 'lofi_cafe'],
-    snow: ['snow', 'ambient_dawn', 'classical_piano', 'orchestral_hope'],
-    night: ['night', 'jazz_lounge', 'synthwave_night', 'citypop_drive', 'lofi_cafe'],
-    golden: ['golden', 'bossa_sunset', 'acoustic_folk', 'citypop_drive', 'orchestral_hope', 'ambient_dawn'],
-  };
+  let bgmAge = 0;
 
   const level = () => (muted || document.hidden ? 0 : 1);
 
-  function pickMood(frame) {
-    const w = frame?.weather;
-    if (w === 'rain' || w === 'storm') return 'rain';
-    if (w === 'snow') return 'snow';
-    if ((frame?.params?.lamps ?? 0) > 0.45) return 'night';
-    return 'golden';
+  function pickCombo(frame) {
+    const w = frame?.weather || 'clear';
+    const isNight = (frame?.params?.lamps ?? 0) > 0.45;
+    const tod = isNight ? 'night' : 'day';
+    if (w === 'storm') return `storm_${tod}`;
+    if (w === 'rain') return `rain_${tod}`;
+    if (w === 'snow') return `snow_${tod}`;
+    if (w === 'wind') return `wind_${tod}`;
+    if (w === 'misty') return `misty_${tod}`;
+    if (w === 'cloudy' || w === 'overcast') return `cloudy_${tod}`;
+    return `clear_${tod}`;
   }
 
-  function pickBgmKey(mood, excludeKey = null) {
+  function pickBgmKey(combo, excludeKey = null) {
     const allKeys = Object.keys(BGM_URLS);
     if (!allKeys.length) return null;
-    const pool = (MOOD_POOLS[mood] || allKeys).filter((k) => BGM_URLS[k]);
+    const pool = (COMBO_POOLS[combo] || allKeys).filter((k) => BGM_URLS[k]);
     const candidates = pool.length ? pool : allKeys;
     const filtered = candidates.length > 1 && excludeKey ? candidates.filter((k) => k !== excludeKey) : candidates;
     return filtered[Math.floor(Math.random() * filtered.length)] ?? candidates[0];
@@ -97,12 +115,13 @@ export async function create(ctx) {
     }
     bgmKey = key;
     bgmVol = 0;
+    bgmAge = 0;
     const a = new Audio(BGM_URLS[key]);
     a.loop = Object.keys(BGM_URLS).length <= 1;
     a.volume = 0;
     a.addEventListener('ended', () => {
       if (bgmEl !== a) return;
-      const next = pickBgmKey(bgmMood || 'golden', bgmKey);
+      const next = pickBgmKey(bgmCombo || 'clear_day', bgmKey);
       if (next) startTrack(next);
     }, { once: true });
     bgmEl = a;
@@ -111,21 +130,30 @@ export async function create(ctx) {
 
   function updateBgm(frame) {
     if (!audio || audio.state !== 'running') return;
-    const mood = pickMood(frame);
-    if (!bgmKey || mood !== bgmMood) {
-      bgmMood = mood;
-      const pool = MOOD_POOLS[mood] || [];
-      // Keep playing if current track already fits the new mood; otherwise pick a fresh matching track
-      if (!bgmKey || !pool.includes(bgmKey)) {
-        const next = pickBgmKey(mood, bgmKey);
-        if (next) startTrack(next);
+    const dt = Math.min(frame?.dt || 1 / 60, 0.1);
+    bgmAge += dt;
+
+    const combo = pickCombo(frame);
+    if (!bgmKey) {
+      bgmCombo = combo;
+      const next = pickBgmKey(combo, null);
+      if (next) startTrack(next);
+    } else if (combo !== bgmCombo) {
+      bgmCombo = combo;
+      const pool = (COMBO_POOLS[combo] || []).filter((k) => BGM_URLS[k]);
+      const fitsCurrent = pool.includes(bgmKey);
+      // In Director mode, rotate to a fresh matching track once current track has played a bit;
+      // in Manual mode, switch immediately whenever user selects a contrasting weather/time.
+      const shouldSwitch = !frame?.director ? !fitsCurrent : (bgmAge >= MIN_DIRECTOR_TRACK_SEC || !fitsCurrent);
+      if (shouldSwitch) {
+        const next = pickBgmKey(combo, bgmKey);
+        if (next && next !== bgmKey) startTrack(next);
       }
     }
 
     if (bgmEl) {
       const target = level() * BGM_VOLUME;
-      const dt = Math.min(frame?.dt || 1 / 60, 0.1);
-      bgmVol += (target - bgmVol) * (1 - Math.exp(-dt * 2.2));
+      bgmVol += (target - bgmVol) * (1 - Math.exp(-dt * 2.0));
       bgmEl.volume = Math.max(0, Math.min(1, bgmVol));
       if (target > 0.005 && bgmEl.paused && !document.hidden) bgmEl.play().catch(() => {});
     }
@@ -224,6 +252,6 @@ export async function create(ctx) {
       return muted;
     },
     /** For capture and test tools. */
-    debug: () => ({ audio, engine, bank, muted, unavailable, bgmKey, bgmAvailable: Object.keys(BGM_URLS) }),
+    debug: () => ({ audio, engine, bank, muted, unavailable, bgmKey, bgmCombo, bgmAvailable: Object.keys(BGM_URLS) }),
   };
 }
