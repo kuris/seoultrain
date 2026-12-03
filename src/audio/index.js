@@ -1,11 +1,22 @@
 // The soundtrack of the ride, synthesised entirely with Web Audio: no files, no worklets, no module
 // workers, so it runs from file://. A classic inline worker renders the samples while the ride loads;
-// the AudioContext waits for a first gesture.
+// the AudioContext waits for a first gesture. Optional YuE2-generated BGM MP3s in src/assets/audio/
+// are automatically bundled when present.
 import BankWorker from './bank-worker.js?worker&inline';
 import { buildBank, IMPULSE_RATE } from './bank.js';
 import { createEngine } from './engine.js';
 
 const GESTURE_MS = 120;
+const BGM_VOLUME = 0.24;
+
+// Automatically bundles any YuE2-generated BGM tracks (src/assets/audio/bgm_*.mp3) into the single-file build.
+const bgmModules = import.meta.glob('../assets/audio/bgm_*.mp3', { eager: true, import: 'default' });
+const BGM_URLS = Object.fromEntries(
+  Object.entries(bgmModules).map(([path, url]) => {
+    const match = path.match(/bgm_([^/.]+)\.mp3$/);
+    return [match ? match[1] : path, url];
+  }),
+);
 
 function requestBank() {
   return new Promise((resolve) => {
@@ -47,7 +58,47 @@ export async function create(ctx) {
   let reported = false;
   let sleepTimer = 0;
 
+  // Optional BGM player (for YuE2 tracks generated via tools/generate_bgm.py)
+  let bgmEl = null;
+  let bgmKey = null;
+  let bgmVol = 0;
+
   const level = () => (muted || document.hidden ? 0 : 1);
+
+  function pickBgmKey(frame) {
+    const w = frame?.weather;
+    if ((w === 'rain' || w === 'storm') && BGM_URLS.rain) return 'rain';
+    if (w === 'snow' && BGM_URLS.snow) return 'snow';
+    if ((frame?.params?.lamps ?? 0) > 0.45 && BGM_URLS.night) return 'night';
+    return BGM_URLS.golden ? 'golden' : Object.keys(BGM_URLS)[0] ?? null;
+  }
+
+  function updateBgm(frame) {
+    if (!audio || audio.state !== 'running') return;
+    const desired = pickBgmKey(frame);
+    if (!desired || !BGM_URLS[desired]) return;
+
+    if (desired !== bgmKey) {
+      if (bgmEl) {
+        try { bgmEl.pause(); bgmEl.src = ''; } catch {}
+      }
+      bgmKey = desired;
+      bgmVol = 0;
+      const a = new Audio(BGM_URLS[desired]);
+      a.loop = true;
+      a.volume = 0;
+      bgmEl = a;
+      a.play().catch(() => {});
+    }
+
+    if (bgmEl) {
+      const target = level() * BGM_VOLUME;
+      const dt = Math.min(frame?.dt || 1 / 60, 0.1);
+      bgmVol += (target - bgmVol) * (1 - Math.exp(-dt * 2.2));
+      bgmEl.volume = Math.max(0, Math.min(1, bgmVol));
+      if (target > 0.005 && bgmEl.paused && !document.hidden) bgmEl.play().catch(() => {});
+    }
+  }
 
   function fail(error) {
     unavailable = true;
@@ -93,6 +144,7 @@ export async function create(ctx) {
       wire();
     }
     if (audio.state !== 'running' && !document.hidden) audio.resume().catch(() => {});
+    if (bgmEl && bgmEl.paused && !muted && !document.hidden) bgmEl.play().catch(() => {});
   }
 
   // A hidden tab freezes the picture, so the sound fades out and rests with it.
@@ -101,11 +153,16 @@ export async function create(ctx) {
     clearTimeout(sleepTimer);
     if (document.hidden) {
       engine?.setLevel(0, 0.05);
-      sleepTimer = setTimeout(() => audio.suspend().catch(() => {}), 350);
+      if (bgmEl) bgmEl.volume = 0;
+      sleepTimer = setTimeout(() => {
+        audio.suspend().catch(() => {});
+        bgmEl?.pause();
+      }, 350);
     } else {
       audio.resume().catch(() => {});
       engine?.jump();
       engine?.setLevel(level(), 0.25);
+      if (bgmEl && !muted) bgmEl.play().catch(() => {});
     }
   });
 
@@ -115,6 +172,7 @@ export async function create(ctx) {
       if (!engine || audio.state !== 'running') return;
       try {
         engine.update(frame);
+        updateBgm(frame);
       } catch (error) {
         // The picture must carry on whatever happens to the sound.
         if (!reported) console.error('[audio]', error);
@@ -131,9 +189,10 @@ export async function create(ctx) {
       }
       muted = !muted;
       engine?.setLevel(level(), muted ? 0.035 : 0.12);
+      if (bgmEl) bgmEl.volume = muted ? 0 : BGM_VOLUME;
       return muted;
     },
     /** For capture and test tools. */
-    debug: () => ({ audio, engine, bank, muted, unavailable }),
+    debug: () => ({ audio, engine, bank, muted, unavailable, bgmKey, bgmAvailable: Object.keys(BGM_URLS) }),
   };
 }
