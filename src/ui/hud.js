@@ -2,24 +2,26 @@
 // It only reads the ride (through `read`) and sends intents back; it owns no game state of its own.
 // Director mode hides it through body.director, and ?hud=0 never builds it, so recordings stay clean.
 
-/** Clock time in minutes against time of day, following the sun: 11° at 18:23 down to -7.5° at 20:26. */
-const CLOCK = [[0, 1103], [0.46, 1164], [0.6, 1184], [0.78, 1204], [1, 1226]];
-const NIGHT_PACE = 0.26;   // clock minutes per second once the sky has settled into night, the pace of golden hour
+/** Clock time in minutes against full 24-hour time of day (t in [0, 1] -> 00:00..23:59). */
 const PLATFORM_HALF = 46;  // metres from a station's middle to either end of its platform
 const SHORTEST_LEG = 1000; // the approach line never starts more than part full, even after a jump close to a station
 
-/** `night` is the number of seconds the sky has been holding at its darkest; the clock carries on through them. */
-export function clockAt(t, night = 0) {
-  let i = 0;
-  while (i < CLOCK.length - 2 && t > CLOCK[i + 1][0]) i++;
-  const [t0, m0] = CLOCK[i], [t1, m1] = CLOCK[i + 1];
-  const minutes = Math.floor(m0 + (m1 - m0) * Math.min(1, Math.max(0, (t - t0) / (t1 - t0))) + night * NIGHT_PACE) % 1440;
+export function clockAt(t) {
+  const minutes = Math.round(Math.min(1, Math.max(0, t)) * 1440) % 1440;
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 }
 
-export function phaseAt(t, night = 0) {
-  if (night > 90) return '야간 · Night';
-  return t < 0.36 ? '노을 · Golden hour' : t < 0.56 ? '일몰 · Sunset' : t < 0.86 ? '황혼 · Dusk' : '여명 · Blue hour';
+export function phaseAt(t) {
+  if (t < 0.20 || t >= 0.90) return '야간 · Night';
+  if (t < 0.25) return '새벽 · Dawn';
+  if (t < 0.31) return '일출 · Sunrise';
+  if (t < 0.48) return '오전 · Morning';
+  if (t < 0.60) return '정오 · Noon';
+  if (t < 0.73) return '오후 · Afternoon';
+  if (t < 0.79) return '노을 · Golden hour';
+  if (t < 0.82) return '일몰 · Sunset';
+  if (t < 0.865) return '황혼 · Dusk';
+  return '여명 · Blue hour';
 }
 
 /**
@@ -102,7 +104,7 @@ const MARKUP = `
       <div class="gl-rule-v"></div>
       <div><div class="gl-caps gl-phase"></div><div class="gl-weather"></div></div>
     </div>
-    <div class="gl-sky-slider"><input type="range" class="gl-time-slider" min="0" max="1" step="0.002" value="0.1" aria-label="시간대 슬라이더" /></div>
+    <div class="gl-sky-slider"><input type="range" class="gl-time-slider" min="0" max="1" step="0.0007" value="0.77" aria-label="24시간 시간대 슬라이더" /></div>
   </section>
   <section class="gl-station" aria-label="Next station">
     <div class="gl-caps gl-st-label">이번 역 · Next station</div>
@@ -214,19 +216,12 @@ export function createHud({ enabled, world, read, inCab, currentShot, currentWea
     return (now - nightSince) / 1000;
   }
 
-  function refresh(now = performance.now()) {
+  function refresh() {
     const ride = read();
-    // A new day starts in the dark of a tunnel: let the clock fade out and back rather than snap back two hours.
-    if (lastT !== null && ride.t < lastT - 0.5) {
-      el.sky.classList.add('gl-dawn');
-      clearTimeout(dawnTimer);
-      dawnTimer = setTimeout(() => el.sky.classList.remove('gl-dawn'), 900);
-    }
     lastT = ride.t;
-    const night = nightSeconds(ride.t, now);
-    const phase = phaseAt(ride.t, night);
+    const phase = phaseAt(ride.t);
     const weather = weatherAt(ride.stars, ride.valley, ride.weatherName);
-    text('time', clockAt(ride.t, night));
+    text('time', clockAt(ride.t));
     text('phase', phase);
     text('weather', weather);
     put('todTip', phase, (v) => { el.tod.dataset.tip = `시간대: ${v} · T`; });

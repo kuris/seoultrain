@@ -24,15 +24,18 @@ export function* buildUrbanCorridor({ helpers, materials }, seg, emit) {
     const zNext = Math.min(z1 - 6, z + 17.6);
     const y0 = track.Y(z), y1 = track.Y(zNext);
     const x0 = track.X(z), x1 = track.X(zNext);
+    const cos0 = Math.hypot(1, track.slopeX(z));
+    const cos1 = Math.hypot(1, track.slopeX(zNext));
     for (const side of [-1, 1]) {
-      const d = side * 5.6;
+      const d0 = side * 6.2 * cos0;
+      const d1 = side * 6.2 * cos1;
       paint(w, KIND.ASHLAR, 0x9aa2ab);
       w.hexa(
-        [[x0 + d - 0.1, y0 - 0.6, z - zRef], [x1 + d - 0.1, y1 - 0.6, zNext - zRef], [x1 + d + 0.1, y1 - 0.6, zNext - zRef], [x0 + d + 0.1, y0 - 0.6, z - zRef]],
-        [[x0 + d - 0.1, y0 + 1.85, z - zRef], [x1 + d - 0.1, y1 + 1.85, zNext - zRef], [x1 + d + 0.1, y1 + 1.85, zNext - zRef], [x0 + d + 0.1, y0 + 1.85, z - zRef]],
+        [[x0 + d0 - 0.1, y0 - 0.6, z - zRef], [x1 + d1 - 0.1, y1 - 0.6, zNext - zRef], [x1 + d1 + 0.1, y1 - 0.6, zNext - zRef], [x0 + d0 + 0.1, y0 - 0.6, z - zRef]],
+        [[x0 + d0 - 0.1, y0 + 1.85, z - zRef], [x1 + d1 - 0.1, y1 + 1.85, zNext - zRef], [x1 + d1 + 0.1, y1 + 1.85, zNext - zRef], [x0 + d0 + 0.1, y0 + 1.85, z - zRef]],
       );
       paint(w, KIND.IRON, 0x4b5866);
-      w.cube(x0 + d, y0 + 0.7, z - zRef, 0.28, 2.6, 0.28);
+      w.cube(x0 + d0, y0 + 0.7, z - zRef, 0.28, 2.6, 0.28);
     }
   }
   yield;

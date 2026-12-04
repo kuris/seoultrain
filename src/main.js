@@ -94,10 +94,12 @@ async function boot() {
   addEventListener('resize', () => { resize(); lighting.cameraChanged(); });
 
   const TIME_PRESETS = [
-    { t: 0.10, label: '노을 · Golden hour' },
-    { t: 0.44, label: '일몰 · Sunset' },
-    { t: 0.68, label: '황혼 · Dusk' },
-    { t: 0.96, label: '야간 · Night' },
+    { t: 0.27, label: '일출 · Sunrise' },
+    { t: 0.50, label: '정오 · Noon' },
+    { t: 0.77, label: '노을 · Golden hour' },
+    { t: 0.81, label: '일몰 · Sunset' },
+    { t: 0.85, label: '황혼 · Dusk' },
+    { t: 0.95, label: '야간 · Night' },
   ];
   const WEATHER_PRESETS = [
     { id: 'clear', label: '맑음', cloudAmount: null, fogMul: 1.0, valleyMul: 1.0, sunMul: 1.0, hemiMul: 1.0, glowMul: 1.0 },
@@ -124,7 +126,7 @@ async function boot() {
     return envParams;
   };
 
-  const startT = params.has('time') ? Number(params.get('time')) : 0.1;
+  const startT = params.has('time') ? Number(params.get('time')) : 0.77;
   const tod = createTimeOfDay({ start: startT, speed: params.has('dayspeed') ? Number(params.get('dayspeed')) : 1 });
   const firstEnv = buildEnvParams(tod.params);
   atmosphere.apply(firstEnv);

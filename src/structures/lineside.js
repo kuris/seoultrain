@@ -394,7 +394,7 @@ export function createLineside({ ctx, helpers, materials }, housePrefabs) {
     const z = k * POLE_SPACING + (hashFloat(k, 301) - 0.5) * 4;
     const plan = townAt(z, 170);
     const blocked = spanNear(z, 16)
-      || (plan && plan.side > 0 && Math.abs(z - plan.zc) < 62)
+      || (plan && plan.side > 0 && Math.abs(z - plan.zc) < plan.station.platformLen / 2 + 6)
       || (plan && Math.abs(z - plan.station.crossingZ) < 5);
     if (blocked) p = null;
     else {

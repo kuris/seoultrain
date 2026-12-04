@@ -589,16 +589,16 @@ export function* buildStation({ helpers, materials, signs }, plan, zRef, emit, p
   place(wt.d, wt.z, writeWaterTower, wt.d > 0 ? 0 : Math.PI);
   yield;
   // the crane column stands clear of the loading gauge; its arm swings parked along the line
-  place(Math.sign(wt.d) * 4.35, wt.z - 5.5, writeWaterCrane, wt.d > 0 ? 0 : Math.PI);
+  place(Math.sign(wt.d) * 5.2, wt.z - 5.5, writeWaterCrane, wt.d > 0 ? 0 : Math.PI);
   const sb = st.signalBox;
   place(sb.d, sb.z, writeSignalBox, sb.d > 0 ? Math.PI : 0);
   yield;
-  // signals on the driver's side, clear of the platform
+  // signals on the non-platform side, clear of the loading gauge
   for (const [z, clear] of [[zc - 112, true], [zc + 78, true], [zc + 150, false]]) {
-    const d = 3.95;
+    const d = -S * 4.5;
     const y = track.Y(z) - 0.7;
     setHorizon(w, horizon);
-    writeSignal(w, X(z) + d, y, z - zRef, { clear, side: 1 });
+    writeSignal(w, X(z) + d, y, z - zRef, { clear, side: -S });
   }
   yield;
 

@@ -11,15 +11,15 @@ export function planTown(seg) {
   const station = {
     side, zc, platformLen: seg.town.platformLen ?? 92, platformInner: 2.35, platformOuter: 7.6,
     building: { d: side * 12.4, z: zc - 6, length: 24, depth: 7.5 },
-    waterTower: { d: -side * 8.5, z: zc + 58 },
-    signalBox: { d: -side * 7.2, z: zc - 66 },
+    waterTower: { d: -side * 11.5, z: zc + 58 },
+    signalBox: { d: -side * 10.5, z: zc - 66 },
     crossingZ: zc + 118,
   };
   const streets = [
-    { d: side * 30, z0: zc - 190, z1: zc + 190, width: 6.5 },
-    { d: side * 68, z0: zc - 170, z1: zc + 170, width: 5.5 },
-    { d: -side * 34, z0: zc - 150, z1: zc + 160, width: 5.0 },
-    { d: -side * 76, z0: zc - 150, z1: zc + 150, width: 5.5 },
+    { d: side * 34, z0: zc - 190, z1: zc + 190, width: 6.5 },
+    { d: side * 72, z0: zc - 170, z1: zc + 170, width: 5.5 },
+    { d: -side * 38, z0: zc - 150, z1: zc + 160, width: 5.0 },
+    { d: -side * 78, z0: zc - 150, z1: zc + 150, width: 5.5 },
   ];
   const lanes = [
     { z: station.crossingZ, d0: -side * 90, d1: side * 120, width: 5 },
@@ -29,12 +29,13 @@ export function planTown(seg) {
 
   const houses = [];
   const clash = (d, z, rad) => {
-    if (Math.abs(d - station.building.d) < 14 && Math.abs(z - station.building.z) < 24) return true;
+    if (Math.abs(d - station.building.d) < 14 + rad && Math.abs(z - station.building.z) < 24 + rad) return true;
+    if (Math.abs(d) < 16 + rad && Math.abs(z - zc) < station.platformLen / 2 + 10) return true;
     if (Math.hypot(d - church.d, z - church.z) < rad + 17) return true;
     for (const l of lanes) if (Math.abs(z - l.z) < l.width / 2 + rad * 0.8 && d * Math.sign(l.d1) > -90) return true;
     for (const s of streets) if (Math.abs(d - s.d) < s.width / 2 + 3.2 && z > s.z0 - 4 && z < s.z1 + 4) return true;
     for (const h of houses) if (Math.hypot(d - h.d, z - h.z) < rad + h.radius + 1.2) return true;
-    return Math.abs(d) < 14;
+    return Math.abs(d) < 17 + rad;
   };
   // Houses front the streets, then a looser scatter fills the edges.
   for (const s of streets) {
