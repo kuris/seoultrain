@@ -84,7 +84,8 @@ export async function create(ctx) {
 
   // ---------------------------------------------------------------- Shared Coach & EMU Geometries
   const coach = buildCoach(textures);
-  const steamCoachGeo = buildSteamCoach();
+  const steamCoach = buildSteamCoach();
+  const steamCoachGeo = steamCoach.body;
   const lead = buildLeadCar(textures);
   occludeBody(coach.body, { deck: 1.2, endAt: 10.1 });
   occludeBody(steamCoachGeo, { deck: 1.2, endAt: 10.1 });
@@ -98,6 +99,7 @@ export async function create(ctx) {
   const rearTailLamps = lead.rearLamps.clone().rotateY(Math.PI);
 
   const allCoachGlass = mergeGlass(coach.saloonGlass, coach.endGlass);
+  const allSteamCoachGlass = mergeGlass(coach.saloonGlass, steamCoach.endGlass);
 
   let nearGlass = null, farGlass = null;
   let nearInterior = true;
@@ -178,6 +180,7 @@ export async function create(ctx) {
   // ---------------------------------------------------------------- Cars 2 .. last-1: EMU Coaches vs Steam Heritage Coaches
   const emuMidBodies = [];
   const steamMidBodies = [];
+  let emuCamEndGlass = null, steamCamEndGlass = null;
   for (let index = 2; index < last; index++) {
     emuMidBodies.push(addMesh(index, coach.body, materials.paint, { name: 'coach-body', cast: false }));
     const sc = addMesh(index, steamCoachGeo, materials.paint, { name: 'steam-coach-body', cast: false });
@@ -188,7 +191,9 @@ export async function create(ctx) {
       windowShadow = shadow;
       seatedShadow = addMesh(index, buildCoachShadow('seated'), materials.shadowOnly, { name: 'coach-shadow-seated', receive: false, order: 5 });
       seatedShadow.visible = false;
-      addMesh(index, coach.endGlass, materials.mapped, { name: 'coach-end-glass', cast: false });
+      emuCamEndGlass = addMesh(index, coach.endGlass, materials.mapped, { name: 'coach-end-glass', cast: false });
+      steamCamEndGlass = addMesh(index, steamCoach.endGlass, materials.mapped, { name: 'steam-coach-end-glass', cast: false });
+      steamCamEndGlass.visible = false;
       const stub = coach.saloonGlass.clone();
       const glassIndex = Array.from(stub.index.array);
       stub.setIndex([0, 0, 0, ...glassIndex]);
@@ -200,7 +205,11 @@ export async function create(ctx) {
       nearGlass = addMesh(index, coach.saloonGlass, materials.clear, { name: 'coach-clear-glass', cast: false, receive: false, order: 2 });
       nearGlass.layers.set(LAYER.NO_REFLECT);
     } else {
-      addMesh(index, allCoachGlass, materials.mapped, { name: 'coach-glass', cast: false });
+      const eg = addMesh(index, allCoachGlass, materials.mapped, { name: 'coach-glass', cast: false });
+      const sg = addMesh(index, allSteamCoachGlass, materials.mapped, { name: 'steam-coach-glass', cast: false });
+      sg.visible = false;
+      emuMidBodies.push(eg);
+      steamMidBodies.push(sg);
     }
   }
 
@@ -221,7 +230,7 @@ export async function create(ctx) {
   groups[last].add(steamTailGroup);
   addMesh(last, steamCoachGeo, materials.paint, { name: 'steam-tail-coach', cast: false, parent: steamTailGroup });
   addMesh(last, solidShadow, materials.shadowOnly, { name: 'steam-tail-shadow', receive: false, order: 5, parent: steamTailGroup });
-  addMesh(last, allCoachGlass, materials.mapped, { name: 'steam-tail-glass', cast: false, parent: steamTailGroup });
+  addMesh(last, allSteamCoachGlass, materials.mapped, { name: 'steam-tail-glass', cast: false, parent: steamTailGroup });
 
   // Extra 5th steam coach (Car 6, only visible in steam mode)
   const steamExtraGroups = [];
@@ -231,7 +240,7 @@ export async function create(ctx) {
     groups[index].add(g);
     addMesh(index, steamCoachGeo, materials.paint, { name: `steam-coach-${index}`, cast: false, parent: g });
     addMesh(index, solidShadow, materials.shadowOnly, { name: `steam-shadow-${index}`, receive: false, order: 5, parent: g });
-    addMesh(index, allCoachGlass, materials.mapped, { name: `steam-glass-${index}`, cast: false, parent: g });
+    addMesh(index, allSteamCoachGlass, materials.mapped, { name: `steam-glass-${index}`, cast: false, parent: g });
     steamExtraGroups.push(g);
   }
 
@@ -352,6 +361,8 @@ export async function create(ctx) {
     for (const g of steamExtraGroups) g.visible = isSteam;
     for (const m of emuMidBodies) m.visible = !isSteam;
     for (const m of steamMidBodies) m.visible = isSteam;
+    if (emuCamEndGlass) emuCamEndGlass.visible = !isSteam;
+    if (steamCamEndGlass) steamCamEndGlass.visible = isSteam;
 
     const coachList = isSteam ? steamCoachIndices : emuIndices;
     let bogie = 0, wheel = 0;
