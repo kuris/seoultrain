@@ -47,8 +47,16 @@ export async function create(ctx) {
 
   const wrap = (v) => v - Math.floor(v);
 
+  let lastTrainType = null;
   function drawSmoke(frame) {
     const u = smoke.uniforms;
+    if (frame.trainType !== 'steam') {
+      lastTrainType = frame.trainType;
+      shadow.update(frame, tod.params, atmosphere.uniforms.lightDir.value, false);
+      smoke.commit(0);
+      return;
+    }
+    if (lastTrainType !== 'steam') { snap = true; lastTrainType = 'steam'; }
     camera.updateMatrixWorld();
     const e = camera.matrixWorld.elements;
     u.camRight.value.set(e[0], e[1], e[2]);
@@ -69,9 +77,14 @@ export async function create(ctx) {
     u.rim.value.multiplyScalar(1 - 0.85 * frame.tunnelFactor);   // no sun reaches round the plume in the bore
     u.ahead.value.copy(consist.vehicles[0].forward);
 
-    // Electric Line 1 subway train: no coal smoke plume
-    shadow.update(frame, tod.params, atmosphere.uniforms.lightDir.value, false);
-    smoke.commit(0);
+    if (snap) { plume.reset(frame); snap = false; }
+    else plume.advance(frame);
+    plume.evaluate(frame, frame.params.lamps);
+    plume.probeSun(atmosphere.uniforms.lightDir.value, 1 - Math.exp(-Math.max(frame.dt, 0) * 6));
+    plume.shade(atmosphere.uniforms.lightDir.value);
+    const count = plume.write(frame, camera, smoke.buffers);
+    shadow.update(frame, tod.params, atmosphere.uniforms.lightDir.value, true);
+    smoke.commit(count);
   }
 
   return {

@@ -135,6 +135,7 @@ async function boot() {
   const world = createWorld(SEED, route);
   const { track } = world;
   const consist = createConsist(track);
+  if (params.get('train') === 'steam') consist.setTrainType('steam');
   const origin = createOrigin();
   const streamer = createStreamer(world);
   const terrainMaterial = createTerrainMaterial({ textures, atmosphere });
@@ -368,6 +369,7 @@ async function boot() {
     frame.cut = cameraman.cuts;
     frame.clearPoles = cameraman.rig?.clearPoles ?? null;
     frame.weather = WEATHER_PRESETS[weatherIdx].id;
+    frame.trainType = consist.trainType;
     if (state.jumped) {
       for (const m of moduleList) m.onJump?.(frame);
       state.envDirty = true;
@@ -545,6 +547,13 @@ async function boot() {
       quotes?.setDirector(cameraman.director);
       controls.syncDirector();
     },
+    onSetTrainType: (nextType) => {
+      if (consist.trainType === nextType) return;
+      consist.setTrainType(nextType);
+      consist.update(state.sFront, state.time, state.speed, routeCtrl.dir);
+      state.jumped = true;
+      controls?.reveal(nextType === 'steam' ? '증기기관차 편성으로 전환' : '1호선 지하철 편성으로 전환', 2.2);
+    },
     onSwitchRoute: (nextId) => {
       const u = new URL(location.href);
       if (nextId === 'scenic') u.searchParams.delete('route');
@@ -607,6 +616,7 @@ async function boot() {
     inCab: () => cameraman.targetId === 'cab',
     currentShot: () => cameraman.targetId,
     currentWeather: () => WEATHER_PRESETS[weatherIdx].id,
+    currentTrainType: () => consist.trainType,
     isDirector: () => cameraman.director,
     sound: {
       state() {

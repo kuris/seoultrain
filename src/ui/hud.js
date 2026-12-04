@@ -135,11 +135,14 @@ const MARKUP = `
     <button type="button" class="gl-cam" data-shot="cab" data-tip="운전실 · C">C 운전실</button>
     <button type="button" class="gl-cam gl-dir" data-tip="감독 모드 · D">D 감독</button>
     <span class="gl-sep" aria-hidden="true"></span>
+    <button type="button" class="gl-cam gl-train-btn" data-train="steam" data-tip="원래 증기기관차 편성으로 운행 중 전환">증기기관차</button>
+    <button type="button" class="gl-cam gl-train-btn" data-train="emu" data-tip="서울 1호선 전동차 편성으로 운행 중 전환">지하철</button>
+    <span class="gl-sep" aria-hidden="true"></span>
     <button type="button" class="gl-cam gl-route-btn" data-tip="노선 전환">1호선 용산→신길</button>
     <button type="button" class="gl-cam gl-reverse-btn" disabled data-tip="종착역 도착 후 반대 방향 운행">반대 방향 운행</button>
   </nav>`;
 
-export function createHud({ enabled, world, read, inCab, currentShot, currentWeather, isDirector, topSpeed, trainLength, sound, onGesture, onCycleTime, onSetTime, onCycleWeather, onSetWeather, onSelectShot, onToggleDirector, onSwitchRoute, onReverseRoute }) {
+export function createHud({ enabled, world, read, inCab, currentShot, currentWeather, currentTrainType, isDirector, topSpeed, trainLength, sound, onGesture, onCycleTime, onSetTime, onCycleWeather, onSetWeather, onSelectShot, onToggleDirector, onSetTrainType, onSwitchRoute, onReverseRoute }) {
   if (!enabled) return { update() {}, show() {}, setPhoto() {}, togglePhoto() {}, get photo() { return false; } };
 
   // The way into the cab and out again. It stands apart from the rest of the HUD, which waits a moment
@@ -176,6 +179,7 @@ export function createHud({ enabled, world, read, inCab, currentShot, currentWea
   };
   const camButtons = [...root.querySelectorAll('.gl-cam[data-shot]')];
   const wxButtons = [...root.querySelectorAll('.gl-wbtn[data-wx]')];
+  const trainButtons = [...root.querySelectorAll('.gl-train-btn[data-train]')];
   const nextStation = createStationFinder(world, trainLength);
   const shown = new Map();
   /** Touch the page only when a value really changes. */
@@ -304,6 +308,9 @@ export function createHud({ enabled, world, read, inCab, currentShot, currentWea
     press(btn, () => { onGesture(); onSelectShot?.(btn.dataset.shot); syncCams(); });
   }
   press(el.dir, () => { onGesture(); onToggleDirector?.(); syncCams(); });
+  for (const btn of trainButtons) {
+    press(btn, () => { onGesture(); onSetTrainType?.(btn.dataset.train); syncCams(); });
+  }
   const isRealRoute = world.route?.mode === 'real-route';
   el.routeBtn.classList.toggle('real', isRealRoute);
   el.routeBtn.textContent = isRealRoute ? '한강선 무한 모드' : '1호선 용산→신길';
@@ -324,6 +331,12 @@ export function createHud({ enabled, world, read, inCab, currentShot, currentWea
     const wxId = currentWeather?.() || 'clear';
     for (const btn of wxButtons) {
       const on = btn.dataset.wx === wxId;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    }
+    const tType = currentTrainType?.() || 'emu';
+    for (const btn of trainButtons) {
+      const on = btn.dataset.train === tType;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-pressed', String(on));
     }

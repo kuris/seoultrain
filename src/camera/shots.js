@@ -622,6 +622,8 @@ export function createShots({ world, consist }) {
   // panoramic sloped front windshield over the master controller & ATC screens onto the rails and catenary.
   const CAB_EYE = [0.36, 2.66, 8.52];
   const CAB_AIM = [0.12, 2.38, 26.0];
+  const STEAM_CAB_EYE = [-0.86, 2.86, -5.28];
+  const STEAM_CAB_AIM = [-0.78, 2.66, 12.0];
   const CAB_AXLE = VEHICLE_SPECS.loco.pivotFront;
   const cab = {
     id: 'cab', label: "Driver's cab", minTime: 8, maxTime: 10,
@@ -641,9 +643,12 @@ export function createShots({ world, consist }) {
           const x = pace * (0.014 * noise.noise1(t * 0.85, seed) + 0.0025 * noise.noise1(t * 7.1, seed + 1));
           const y = pace * (0.008 * noise.noise1(t * 1.35, seed + 2) + 0.0025 * noise.noise1(t * 10.7, seed + 3)) + 0.007 * knock
             + 0.0015 * Math.sin(t * 1.7);
-          consist.localToWorld(0, CAB_EYE[0] + x, CAB_EYE[1] + y, CAB_EYE[2], out.position);
+          const isSteam = consist.trainType === 'steam';
+          const eyePt = isSteam ? STEAM_CAB_EYE : CAB_EYE;
+          const aimPt = isSteam ? STEAM_CAB_AIM : CAB_AIM;
+          consist.localToWorld(0, eyePt[0] + x, eyePt[1] + y, eyePt[2], out.position);
           // the head steadies itself: the aim follows only part of what the body does
-          consist.localToWorld(0, CAB_AIM[0] + x * 0.4, CAB_AIM[1] + y * 0.4, CAB_AIM[2], out.target);
+          consist.localToWorld(0, aimPt[0] + x * 0.4, aimPt[1] + y * 0.4, aimPt[2], out.target);
           out.up.set(0, 1, 0).applyQuaternion(consist.vehicles[0].quaternion);
           out.roll = pace * (0.0045 * noise.noise1(t * 0.7, seed + 4)) + 0.0012 * knock;
           out.fov = 58;

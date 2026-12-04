@@ -531,7 +531,8 @@ export function createPrecipitation({ consist } = {}) {
     ctx.clearRect(0, 0, width, height);
 
     const isCab = frame.shotId === 'cab';
-    let interior = !!frame.interior || isCab;
+    const isSteamCab = isCab && consist?.trainType === 'steam';
+    let interior = (!!frame.interior || isCab) && !isSteamCab;
     if (interior && !isCab && frame.camera && consist) {
       const car = consist.vehicles[CAMERA_COACH];
       _v.copy(frame.cameraTrue || frame.camera.position);

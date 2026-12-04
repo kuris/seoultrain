@@ -2,7 +2,7 @@
 // valves), so they hang in the air and trail behind the moving train. Their motion is closed-form in
 // age, which lets a camera cut rebuild the whole history in one step.
 import { Vector3 } from 'three/webgpu';
-import { DRIVER_RADIUS, LOCO_ANCHORS, VEHICLE_SPECS } from '../train/consist.js';
+import { DRIVER_RADIUS, LOCO_ANCHORS, STEAM_SPECS } from '../train/consist.js';
 import { TUNNEL_HALF_W, TUNNEL_SPRING, TUNNEL_CROWN } from '../world/config.js';
 import { mulberry32 } from '../core/rng.js';
 import { clamp, lerp, smoothstep, saturate } from '../core/math.js';
@@ -15,7 +15,7 @@ const HISTORY = 7.2;                  // seconds of the past rebuilt after a jum
 const LINGER = 1.5;                   // how much longer the trail shows in a distant view
 const SUBSTEP = 1 / 240;
 const BEAT = (DRIVER_RADIUS * Math.PI) / 2;   // metres of travel per exhaust beat (4 per revolution)
-const CHIMNEY_BACK = VEHICLE_SPECS.loco.length / 2 - LOCO_ANCHORS.chimney[2];   // chimney behind the buffers
+const CHIMNEY_BACK = STEAM_SPECS.loco.length / 2 - LOCO_ANCHORS.chimney[2];   // chimney behind the buffers
 
 const WIND_X = 0.85, WIND_Z = -0.7;   // a light breeze toward the sun side and back down the line
 
@@ -69,7 +69,7 @@ export function createPlume({ world, consist }) {
   // -------------------------------------------------------------- locomotive pose at any distance
   const fa = {}, fb = {};
   const pose = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 1, lx: 1, ly: 0, lz: 0, ux: 0, uy: 1, uz: 0 };
-  const LOCO = VEHICLE_SPECS.loco;
+  const LOCO = STEAM_SPECS.loco;
   const MID = (LOCO.length / 2 - LOCO.pivotFront) / (LOCO.pivotRear - LOCO.pivotFront);
   function locoPose(sFront) {
     track.frameAt(sFront - LOCO.pivotFront, fa);

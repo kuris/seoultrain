@@ -6,29 +6,38 @@
 import * as THREE from 'three/webgpu';
 
 export const GAP = 0.5;
-export const VEHICLE_SPECS = {
+export const EMU_SPECS = {
   loco: { length: 20.0, pivotFront: 3.4, pivotRear: 16.6 },
   tender: { length: 20.0, pivotFront: 3.4, pivotRear: 16.6 },
   coach: { length: 20.0, pivotFront: 3.4, pivotRear: 16.6 },
 };
-// 6-car Korean Line 1 electric subway train (Mc - M' - T - M - M' - Tc), no steam engine or coal tender
+export const STEAM_SPECS = {
+  loco: { length: 14.4, pivotFront: 3.0, pivotRear: 11.4 },
+  tender: { length: 7.4, pivotFront: 1.45, pivotRear: 5.95 },
+  coach: { length: 20.0, pivotFront: 3.4, pivotRear: 16.6 },
+};
+export const VEHICLE_SPECS = EMU_SPECS;
+
+// Both consists have 6 vehicles with CAMERA_COACH = 2
 export const CONSIST = ['loco', 'coach', 'coach', 'coach', 'coach', 'coach'];
+export const STEAM_CONSIST = ['loco', 'tender', 'coach', 'coach', 'coach', 'coach'];
 /** Which vehicle carries the fully furnished subway interior and the passenger camera. */
 export const CAMERA_COACH = 2;
 
-// Anchor points on the front EMU control car (length 20.0 m, z runs -10.0..10.0).
+// Anchor points on the steam locomotive (length 14.4 m, z runs -7.2..7.2).
 export const LOCO_ANCHORS = {
-  chimney: [0, 4.15, 0],
-  safetyValves: [0, 4.15, -2.0],
-  whistle: [0, 4.05, 8.6],
-  cylinderCocks: [[1.1, 0.55, 6.6], [-1.1, 0.55, 6.6]],
-  headlamp: [0, 1.74, 10.18],
-  cabGlow: [0, 2.25, 8.55],
+  chimney: [0, 4.10, 4.74],
+  safetyValves: [0, 3.96, -2.54],
+  whistle: [0, 3.85, -3.55],
+  cylinderCocks: [[1.12, 0.55, 4.78], [-1.12, 0.55, 4.78]],
+  headlamp: [0, 1.95, 6.72],
+  cabGlow: [0, 2.35, -4.9],
 };
+export const EMU_HEADLAMP = [0, 1.74, 10.18];
 
-export const DRIVER_RADIUS = 0.43;
-export const BOGIE_WHEEL_RADIUS = 0.43;
-export const TENDER_WHEEL_RADIUS = 0.43;
+export const DRIVER_RADIUS = 0.915;
+export const BOGIE_WHEEL_RADIUS = 0.48;
+export const TENDER_WHEEL_RADIUS = 0.61;
 export const COACH_WHEEL_RADIUS = 0.43;
 /** Distance between rail joints: the source of the clickety-clack. */
 export const RAIL_JOINT = 18.3;
@@ -51,23 +60,41 @@ export const COACH = {
   seatCentreX: 0.86,        // armchairs either side of the aisle
 };
 
-export const TRAIN_LENGTH = CONSIST.reduce((sum, type) => sum + VEHICLE_SPECS[type].length + GAP, -GAP);
+export const TRAIN_LENGTH = CONSIST.reduce((sum, type) => sum + EMU_SPECS[type].length + GAP, -GAP);
 
 export function createConsist(track) {
-  let offset = 0;
-  const vehicles = CONSIST.map((type, index) => {
-    const spec = VEHICLE_SPECS[type];
-    const v = {
-      index, type, front: offset, ...spec,
-      centre: offset + spec.length / 2,
-      position: new THREE.Vector3(),      // true world coordinates (no floating-origin shift)
-      quaternion: new THREE.Quaternion(),
-      forward: new THREE.Vector3(),
-      curvature: 0,
-    };
-    offset += spec.length + GAP;
-    return v;
-  });
+  let trainType = 'emu';
+  let totalLength = TRAIN_LENGTH;
+
+  const vehicles = CONSIST.map((type, index) => ({
+    index, type, front: 0, ...EMU_SPECS[type],
+    centre: 0,
+    position: new THREE.Vector3(),      // true world coordinates (no floating-origin shift)
+    quaternion: new THREE.Quaternion(),
+    forward: new THREE.Vector3(),
+    curvature: 0,
+  }));
+
+  function setTrainType(nextType) {
+    trainType = nextType === 'steam' ? 'steam' : 'emu';
+    const order = trainType === 'steam' ? STEAM_CONSIST : CONSIST;
+    const specs = trainType === 'steam' ? STEAM_SPECS : EMU_SPECS;
+    let offset = 0;
+    for (let i = 0; i < vehicles.length; i++) {
+      const type = order[i];
+      const spec = specs[type];
+      const v = vehicles[i];
+      v.type = type;
+      v.length = spec.length;
+      v.pivotFront = spec.pivotFront;
+      v.pivotRear = spec.pivotRear;
+      v.front = offset;
+      v.centre = offset + spec.length / 2;
+      offset += spec.length + GAP;
+    }
+    totalLength = offset - GAP;
+  }
+  setTrainType('emu');
 
   const a = {}, b = {};
   const m = new THREE.Matrix4();
@@ -117,5 +144,14 @@ export function createConsist(track) {
     return out.set(f.x + direction * f.sx * lateral, f.y + height, f.z + direction * f.sz * lateral);
   }
 
-  return { vehicles, update, localToWorld, pointAlong, get dir() { return direction; }, length: TRAIN_LENGTH };
+  return {
+    vehicles,
+    update,
+    localToWorld,
+    pointAlong,
+    setTrainType,
+    get trainType() { return trainType; },
+    get dir() { return direction; },
+    get length() { return totalLength; },
+  };
 }
