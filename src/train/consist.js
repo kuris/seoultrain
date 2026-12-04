@@ -18,10 +18,10 @@ export const STEAM_SPECS = {
 };
 export const VEHICLE_SPECS = EMU_SPECS;
 
-// Both consists have 6 vehicles with CAMERA_COACH = 2
+// Both consists: EMU has 6 cars, Steam has loco + tender + 5 coaches (7 vehicles total); CAMERA_COACH = 2 in both
 export const CONSIST = ['loco', 'coach', 'coach', 'coach', 'coach', 'coach'];
-export const STEAM_CONSIST = ['loco', 'tender', 'coach', 'coach', 'coach', 'coach'];
-/** Which vehicle carries the fully furnished subway interior and the passenger camera. */
+export const STEAM_CONSIST = ['loco', 'tender', 'coach', 'coach', 'coach', 'coach', 'coach'];
+/** Which vehicle carries the fully furnished interior and the passenger camera. */
 export const CAMERA_COACH = 2;
 
 // Anchor points on the steam locomotive (length 14.4 m, z runs -7.2..7.2).
@@ -66,24 +66,26 @@ export function createConsist(track) {
   let trainType = 'emu';
   let totalLength = TRAIN_LENGTH;
 
-  const vehicles = CONSIST.map((type, index) => ({
-    index, type, front: 0, ...EMU_SPECS[type],
+  const allVehicles = STEAM_CONSIST.map((type, index) => ({
+    index, type, front: 0, ...STEAM_SPECS[type],
     centre: 0,
     position: new THREE.Vector3(),      // true world coordinates (no floating-origin shift)
     quaternion: new THREE.Quaternion(),
     forward: new THREE.Vector3(),
     curvature: 0,
   }));
+  const vehicles = [];
 
   function setTrainType(nextType) {
     trainType = nextType === 'steam' ? 'steam' : 'emu';
     const order = trainType === 'steam' ? STEAM_CONSIST : CONSIST;
     const specs = trainType === 'steam' ? STEAM_SPECS : EMU_SPECS;
+    vehicles.length = 0;
     let offset = 0;
-    for (let i = 0; i < vehicles.length; i++) {
+    for (let i = 0; i < order.length; i++) {
       const type = order[i];
       const spec = specs[type];
-      const v = vehicles[i];
+      const v = allVehicles[i];
       v.type = type;
       v.length = spec.length;
       v.pivotFront = spec.pivotFront;
@@ -91,6 +93,7 @@ export function createConsist(track) {
       v.front = offset;
       v.centre = offset + spec.length / 2;
       offset += spec.length + GAP;
+      vehicles.push(v);
     }
     totalLength = offset - GAP;
   }

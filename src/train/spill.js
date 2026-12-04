@@ -66,14 +66,21 @@ export function createWindowSpill(ctx, coaches) {
 
   function update(frame, states, groups) {
     let sum = 0;
+    let activeCount = 0;
+    const isSteam = ctx.consist.trainType === 'steam';
+    const maxActive = ctx.consist.vehicles.length;
     for (let k = 0; k < coaches.length; k++) {
       const i = coaches[k];
+      const active = i < maxActive && (!isSteam || i >= 2);
       // nothing to light on a viaduct: the shoulder would hang in the air beyond the parapet
-      matrix.compose(groups[i].position, groups[i].quaternion, states[i].onBridge ? none : one);
+      matrix.compose(groups[i].position, groups[i].quaternion, (!active || states[i].onBridge) ? none : one);
       mesh.setMatrixAt(k, matrix);
-      sum += states[i].lamps;
+      if (active) {
+        sum += states[i].lamps;
+        activeCount++;
+      }
     }
-    const lamps = sum / coaches.length;
+    const lamps = activeCount > 0 ? sum / activeCount : 0;
     const level = Math.max(0, Math.min(1, (lamps - 0.35) / 0.6));
     mesh.userData.spill = level;
     // Coaches light their lamps inside a bore even by day, but the pools only show where it is dark to the eye:

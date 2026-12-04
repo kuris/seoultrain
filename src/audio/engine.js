@@ -38,7 +38,7 @@ export function createEngine(audio, { bank, world, consist, output = audio.desti
 
   const S = {
     now: 0, T: 0, bias: BIAS, dt: 0, sFront: 0, v: 0, accel: 0, grade: 0, curvature: 0, lastCurvature: null,
-    listener, interior: false, cameraBack: 0, tunnel: 0, bridge: 0, hidden: new Array(consist.vehicles.length).fill(1),
+    listener, interior: false, cameraBack: 0, tunnel: 0, bridge: 0, hidden: new Array(Math.max(7, consist.vehicles.length)).fill(1),
     t: 0, biome: { viaduct: 0, lake: 0, tunnel: 0, pine: 0, town: 0 }, forest: 0.2, openFields: 1, height: 6, stationNear: 0,
     tau: 0.06, fresh: true, running: false, onOwnJoint: cabin.onJoint,
   };

@@ -1,9 +1,9 @@
 // Dual train renderer supporting live switching between:
 // - 'emu': 6-car Seoul Metropolitan Subway Line 1 EMU (Mc - M' - T - M - M' - Tc)
-// - 'steam': Classic 4-6-0 express steam locomotive + 6-wheel tender + 4 coaches
+// - 'steam': Classic 4-6-0 express steam locomotive + 6-wheel tender + 5 coaches
 import * as THREE from 'three/webgpu';
 import {
-  CAMERA_COACH, LOCO_ANCHORS, EMU_HEADLAMP,
+  CAMERA_COACH, LOCO_ANCHORS, EMU_HEADLAMP, CONSIST, STEAM_CONSIST,
   DRIVER_RADIUS, BOGIE_WHEEL_RADIUS, TENDER_WHEEL_RADIUS, COACH_WHEEL_RADIUS,
 } from './consist.js';
 import { createTrainTextures, COACH_NAMES } from './textures.js';
@@ -51,16 +51,22 @@ export async function create(ctx) {
   const textures = createTrainTextures();
   const materials = createMaterials(ctx, textures);
 
-  const states = consist.vehicles.map((v) => ({
+  const maxCars = Math.max(CONSIST.length, STEAM_CONSIST.length);
+  const allIndices = Array.from({ length: maxCars }, (_, i) => i);
+  const emuIndices = CONSIST.map((_, i) => i);
+  const steamCoachIndices = STEAM_CONSIST.map((t, i) => (t === 'coach' ? i : -1)).filter((i) => i >= 0);
+  const last = CONSIST.length - 1;
+
+  const states = allIndices.map((index) => ({
     lamps: 0,
     skyOpen: 1,
     horizon: -1,
-    seed: v.index * 1.37,
-    nameRow: (v.index % COACH_NAMES.length) * textures.decals.nameRowV,
+    seed: index * 1.37,
+    nameRow: (index % COACH_NAMES.length) * textures.decals.nameRowV,
   }));
-  const groups = consist.vehicles.map((v) => {
+  const groups = allIndices.map((index) => {
     const group = new THREE.Group();
-    group.name = `train-car-${v.index}`;
+    group.name = `train-car-${index}`;
     scene.add(group);
     return group;
   });
@@ -92,8 +98,6 @@ export async function create(ctx) {
   const rearTailLamps = lead.rearLamps.clone().rotateY(Math.PI);
 
   const allCoachGlass = mergeGlass(coach.saloonGlass, coach.endGlass);
-  const allIndices = consist.vehicles.map((v) => v.index);
-  const last = allIndices[allIndices.length - 1];
 
   let nearGlass = null, farGlass = null;
   let nearInterior = true;
@@ -219,6 +223,18 @@ export async function create(ctx) {
   addMesh(last, solidShadow, materials.shadowOnly, { name: 'steam-tail-shadow', receive: false, order: 5, parent: steamTailGroup });
   addMesh(last, allCoachGlass, materials.mapped, { name: 'steam-tail-glass', cast: false, parent: steamTailGroup });
 
+  // Extra 5th steam coach (Car 6, only visible in steam mode)
+  const steamExtraGroups = [];
+  for (let index = CONSIST.length; index < maxCars; index++) {
+    const g = new THREE.Group();
+    g.visible = false;
+    groups[index].add(g);
+    addMesh(index, steamCoachGeo, materials.paint, { name: `steam-coach-${index}`, cast: false, parent: g });
+    addMesh(index, solidShadow, materials.shadowOnly, { name: `steam-shadow-${index}`, receive: false, order: 5, parent: g });
+    addMesh(index, allCoachGlass, materials.mapped, { name: `steam-glass-${index}`, cast: false, parent: g });
+    steamExtraGroups.push(g);
+  }
+
   // Furnished modern subway interior vs classic Pullman dining car interior inside CAMERA_COACH
   const saloonMeshes = buildSaloon(ctx, textures, materials);
   let furnitureShadow = null;
@@ -301,6 +317,10 @@ export async function create(ctx) {
 
   function placeVehicles(frame) {
     const base = frame.params.lamps;
+    const activeCount = consist.vehicles.length;
+    for (let i = 0; i < groups.length; i++) {
+      groups[i].visible = i < activeCount;
+    }
     for (const v of consist.vehicles) {
       const group = groups[v.index];
       group.position.set(v.position.x, v.position.y, v.position.z - frame.originZ);
@@ -329,10 +349,11 @@ export async function create(ctx) {
     steamTenderGroup.visible = isSteam;
     emuRearGroup.visible = !isSteam;
     steamTailGroup.visible = isSteam;
+    for (const g of steamExtraGroups) g.visible = isSteam;
     for (const m of emuMidBodies) m.visible = !isSteam;
     for (const m of steamMidBodies) m.visible = isSteam;
 
-    const coachList = isSteam ? [2, 3, 4, 5] : allIndices;
+    const coachList = isSteam ? steamCoachIndices : emuIndices;
     let bogie = 0, wheel = 0;
     const wheelAngle = (s / COACH_WHEEL_RADIUS) % (Math.PI * 2);
     let horizon = 0, lamps = 0, open = 0;
