@@ -551,3 +551,80 @@ export function buildCoachShadow(openings) {
   }
   return b.build();
 }
+
+/**
+ * Classic crimson & cream heritage passenger coach for the steam locomotive consist
+ * (no pantograph, no subway HVAC pods, classic torpedo roof vents & gold lining).
+ */
+export function buildSteamCoach() {
+  const B = paintBucket();
+  const CRIMSON = PAINT.steamCrimson;
+  const CREAM = PAINT.steamCream;
+  const GOLD = PAINT.steamGold;
+
+  for (const s of [1, -1]) {
+    const out = [s, 0, 0];
+    const wall = (z0, z1, y0, y1, recipe, off = 0, rows = null) => {
+      if (z1 <= z0 + 1e-4) return;
+      const ny = rows ?? (y0 < 1.6 ? 5 : 1);
+      B.add(surface((u, v) => {
+        const y = y0 + (y1 - y0) * v;
+        return [s * (sideX(y) + off), y, z0 + (z1 - z0) * u];
+      }, 1, ny, () => out), recipe);
+    };
+
+    // Lower crimson body panels
+    wall(-END, END, BOTTOM, 2.02, CRIMSON);
+    // Gold waist & cantrail lining stripes
+    wall(-END, END, 1.98, 2.025, GOLD, 0.005, 1);
+    wall(-END, END, 3.01, 3.045, GOLD, 0.005, 1);
+    // Upper cream window band with 7 wide rounded-rect windows matching COACH.windowCentres
+    const flat = (z, y) => [s * HALF, y, z];
+    for (const zk of COACH.windowCentres) {
+      B.add(polygon([[zk - 0.8, 2.02], [zk + 0.8, 2.02], [zk + 0.8, 3.02], [zk - 0.8, 3.02]], [windowOutline(zk)], flat, out), CREAM);
+      B.add(strip(windowOutline(zk).map(([z, y]) => [s * HALF, y, z]), windowOutline(zk).map(([z, y]) => [s * 1.352, y, z]),
+        (x, y, z) => [0, WIN_CY - y, zk - z]), PAINT.black);
+      B.add(moulding((o) => windowOutline(zk, o), [[0.036, 0], [0.028, 0.012], [0.004, 0.01], [-0.006, -0.002]],
+        (z, y, h) => [s * (HALF + h), y, z], out), PAINT.agedBrass);
+    }
+    for (let k = 0; k < 6; k++) {
+      const a = COACH.windowCentres[k] + 0.8;
+      wall(a, a + 0.5, 2.02, 3.02, CREAM);
+    }
+    // End vestibules & classic recessed hinged coach doors at ±DOOR.z
+    for (const e of [-1, 1]) {
+      const zd = e * DOOR.z;
+      const z0 = zd - 0.44, z1 = zd + 0.44;
+      B.add(polygon([[z0, BOTTOM + 0.04], [z1, BOTTOM + 0.04], [z1, 3.08], [z0, 3.08]], [doorWinOutline(zd)],
+        (z, y) => [s * (HALF - 0.015), y, z], out), CRIMSON);
+      B.add(moulding((o) => doorWinOutline(zd, o), [[0.026, 0], [0.016, 0.01], [0, 0.004]],
+        (z, y, h) => [s * (HALF - 0.015 + h), y, z], out), PAINT.agedBrass);
+      B.add(rodBetween([s * (HALF + 0.02), 1.65, zd + 0.46], [s * (HALF + 0.02), 2.55, zd + 0.46], 0.016, 6), PAINT.agedBrass);
+    }
+    wall(-END, -DOOR.z - 0.44, 2.02, 3.02, CRIMSON);
+    wall(-DOOR.z + 0.44, -7.1, 2.02, 3.02, CREAM);
+    wall(7.1, DOOR.z - 0.44, 2.02, 3.02, CREAM);
+    wall(DOOR.z + 0.44, END, 2.02, 3.02, CRIMSON);
+    wall(-END, END, 3.02, CANTRAIL, CREAM);
+    // Crimson footboard & solebar trim
+    B.add(slab(s * (HALF - 0.02), s * (HALF + 0.03), BOTTOM - 0.04, BOTTOM + 0.02, -END, END, 0.004, 1), PAINT.black);
+  }
+
+  // Arched classic roof with torpedo ventilators (no pantograph, no HVAC)
+  const zs = [-END, -8.5, -5.5, -2.5, 0, 2.5, 5.5, 8.5, END];
+  B.add(surface((u, v) => {
+    const i = Math.round(u * (ROOF_PROFILE.length - 1));
+    return roofPoint(i, zs[Math.round(v * (zs.length - 1))]);
+  }, ROOF_PROFILE.length - 1, zs.length - 1, (x, y) => [x * 0.4, y - 3.0, 0]), PAINT.roof);
+  for (const zv of [-7.0, -4.2, -1.4, 1.4, 4.2, 7.0]) {
+    for (const sx of [-0.52, 0.52]) {
+      B.add(cyl(0.11, 0.07, 12, 'y').at(sx, 3.84, zv), PAINT.roofDark);
+      B.add(cyl(0.14, 0.035, 12, 'y').at(sx, 3.88, zv), PAINT.strip);
+    }
+  }
+
+  for (const e of [1, -1]) addGangwayEnd(B, e);
+  addUnderframeEquipment(B, -END + 0.05, END - 0.05);
+
+  return B.build();
+}

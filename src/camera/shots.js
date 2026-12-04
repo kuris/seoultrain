@@ -622,8 +622,8 @@ export function createShots({ world, consist }) {
   // panoramic sloped front windshield over the master controller & ATC screens onto the rails and catenary.
   const CAB_EYE = [0.36, 2.66, 8.52];
   const CAB_AIM = [0.12, 2.38, 26.0];
-  const STEAM_CAB_EYE = [-0.86, 2.86, -5.28];
-  const STEAM_CAB_AIM = [-0.78, 2.66, 12.0];
+  const STEAM_CAB_EYE = [-0.88, 3.02, -5.45];
+  const STEAM_CAB_AIM = [-1.05, 3.02, 10.0];
   const CAB_AXLE = VEHICLE_SPECS.loco.pivotFront;
   const cab = {
     id: 'cab', label: "Driver's cab", minTime: 8, maxTime: 10,

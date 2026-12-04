@@ -8,7 +8,7 @@ import {
 } from './consist.js';
 import { createTrainTextures, COACH_NAMES } from './textures.js';
 import { createMaterials } from './materials.js';
-import { buildCoach, buildLeadCar, buildCoachShadow } from './coach.js';
+import { buildCoach, buildLeadCar, buildSteamCoach, buildCoachShadow } from './coach.js';
 import { buildLoco } from './loco.js';
 import { buildTender, TENDER_AXLES } from './tender.js';
 import { buildCab } from './cab.js';
@@ -77,8 +77,10 @@ export async function create(ctx) {
 
   // ---------------------------------------------------------------- Shared Coach & EMU Geometries
   const coach = buildCoach(textures);
+  const steamCoachGeo = buildSteamCoach();
   const lead = buildLeadCar(textures);
   occludeBody(coach.body, { deck: 1.2, endAt: 10.1 });
+  occludeBody(steamCoachGeo, { deck: 1.2, endAt: 10.1 });
   occludeBody(lead.body, { deck: 1.2, endAt: 10.3 });
   occludeBogie(coach.bogie);
   occludeWheels(coach.wheelset, COACH_WHEEL_RADIUS);
@@ -122,7 +124,7 @@ export async function create(ctx) {
   addMesh(0, loco.body, materials.paint, { name: 'steam-loco-body', cast: false, parent: steamLocoGroup });
   const steamLamps = addMesh(0, loco.lamps, materials.lens, { name: 'steam-loco-lamps', cast: false, receive: false, parent: steamLocoGroup });
   steamLamps.userData = frontLampState;
-  addMesh(0, cab.body, materials.paint, { name: 'steam-cab-body', cast: false, parent: steamLocoGroup });
+  addMesh(0, cab.body, materials.cab, { name: 'steam-cab-body', cast: false, parent: steamLocoGroup });
   addMesh(0, cab.glass, materials.mapped, { name: 'steam-cab-glass', cast: false, parent: steamLocoGroup });
   if (cab.lamps) addMesh(0, cab.lamps, materials.lens, { name: 'steam-cab-lamps', cast: false, receive: false, parent: steamLocoGroup });
 
@@ -168,9 +170,14 @@ export async function create(ctx) {
     return m;
   });
 
-  // ---------------------------------------------------------------- Cars 2 .. last-1: Shared Subway Coaches
+  // ---------------------------------------------------------------- Cars 2 .. last-1: EMU Coaches vs Steam Heritage Coaches
+  const emuMidBodies = [];
+  const steamMidBodies = [];
   for (let index = 2; index < last; index++) {
-    addMesh(index, coach.body, materials.paint, { name: 'coach-body', cast: false });
+    emuMidBodies.push(addMesh(index, coach.body, materials.paint, { name: 'coach-body', cast: false }));
+    const sc = addMesh(index, steamCoachGeo, materials.paint, { name: 'steam-coach-body', cast: false });
+    sc.visible = false;
+    steamMidBodies.push(sc);
     const shadow = addMesh(index, index === CAMERA_COACH ? openShadow : solidShadow, materials.shadowOnly, { name: 'coach-shadow', receive: false, order: 5 });
     if (index === CAMERA_COACH) {
       windowShadow = shadow;
@@ -207,7 +214,7 @@ export async function create(ctx) {
   const steamTailGroup = new THREE.Group();
   steamTailGroup.visible = false;
   groups[last].add(steamTailGroup);
-  addMesh(last, coach.body, materials.paint, { name: 'steam-tail-coach', cast: false, parent: steamTailGroup });
+  addMesh(last, steamCoachGeo, materials.paint, { name: 'steam-tail-coach', cast: false, parent: steamTailGroup });
   addMesh(last, solidShadow, materials.shadowOnly, { name: 'steam-tail-shadow', receive: false, order: 5, parent: steamTailGroup });
   addMesh(last, allCoachGlass, materials.mapped, { name: 'steam-tail-glass', cast: false, parent: steamTailGroup });
 
@@ -314,6 +321,8 @@ export async function create(ctx) {
     steamTenderGroup.visible = isSteam;
     emuRearGroup.visible = !isSteam;
     steamTailGroup.visible = isSteam;
+    for (const m of emuMidBodies) m.visible = !isSteam;
+    for (const m of steamMidBodies) m.visible = isSteam;
 
     const coachList = isSteam ? [2, 3, 4, 5] : allIndices;
     let bogie = 0, wheel = 0;

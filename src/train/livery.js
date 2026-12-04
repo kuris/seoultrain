@@ -15,9 +15,12 @@ export const lampBucket = () => new Bucket(LAMP_LAYOUT);
 const s = (color, rough, metal = 0, clear = 0) => ({ color, surf: [rough, metal, 0, clear] });
 
 export const PAINT = {
-  green: s([0.008, 0.045, 0.22], 0.35, 0.05, 0.62),     // Korail Line 1 navy blue
+  green: s([0.008, 0.048, 0.022], 0.35, 0.05, 0.62),     // Brunswick green (steam loco & tender)
   korailBlue: s([0.008, 0.045, 0.22], 0.35, 0.05, 0.62),
   korailRed: s([0.48, 0.02, 0.028], 0.36, 0.05, 0.55),
+  steamCrimson: s([0.22, 0.014, 0.018], 0.34, 0.05, 0.62),
+  steamCream: s([0.74, 0.63, 0.43], 0.36, 0.04, 0.45),
+  steamGold: s([0.52, 0.36, 0.12], 0.38, 0.25),
   black: s([0.0095, 0.0095, 0.0102], 0.42, 0, 0.3),
   satin: s([0.0085, 0.0086, 0.0092], 0.52, 0, 0.2),     // smokebox
   matte: s([0.0045, 0.0045, 0.0048], 0.82),
