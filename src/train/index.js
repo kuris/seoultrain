@@ -13,6 +13,7 @@ import { buildLoco } from './loco.js';
 import { buildTender, TENDER_AXLES } from './tender.js';
 import { buildCab } from './cab.js';
 import { buildSaloon } from './saloon.js';
+import { buildSteamSaloon } from './steam-saloon.js';
 import { createWindowSpill } from './spill.js';
 import { createContactShadow } from './ground.js';
 import { occludeBody, occludeBoiler, occludeWheels, occludeBogie } from './occlusion.js';
@@ -218,7 +219,7 @@ export async function create(ctx) {
   addMesh(last, solidShadow, materials.shadowOnly, { name: 'steam-tail-shadow', receive: false, order: 5, parent: steamTailGroup });
   addMesh(last, allCoachGlass, materials.mapped, { name: 'steam-tail-glass', cast: false, parent: steamTailGroup });
 
-  // Furnished modern subway interior inside CAMERA_COACH
+  // Furnished modern subway interior vs classic Pullman dining car interior inside CAMERA_COACH
   const saloonMeshes = buildSaloon(ctx, textures, materials);
   let furnitureShadow = null;
   for (const item of saloonMeshes) {
@@ -226,6 +227,13 @@ export async function create(ctx) {
     mesh.layers.set(LAYER.NO_REFLECT);
     item.mesh = mesh;
     if (item.name === 'saloon-shadow') furnitureShadow = mesh;
+  }
+  const steamSaloonMeshes = buildSteamSaloon(ctx, textures, materials);
+  for (const item of steamSaloonMeshes) {
+    const mesh = addMesh(CAMERA_COACH, item.geometry, item.material, { name: item.name, cast: item.cast, receive: item.receive ?? true, order: item.order ?? -4 });
+    mesh.layers.set(LAYER.NO_REFLECT);
+    mesh.visible = false;
+    item.mesh = mesh;
   }
 
   // Instanced bolsterless subway bogies and wheelsets
@@ -421,7 +429,9 @@ export async function create(ctx) {
     }
   }
 
+  let lastSaloonSteam = null;
   function detail(frame) {
+    const isSteam = consist.trainType === 'steam';
     if (seatedShadow.visible !== frame.interior) {
       seatedShadow.visible = frame.interior;
       windowShadow.visible = !frame.interior;
@@ -429,9 +439,11 @@ export async function create(ctx) {
     const p = consist.vehicles[CAMERA_COACH].position;
     const d = Math.hypot(frame.cameraTrue.x - p.x, frame.cameraTrue.y - p.y, frame.cameraTrue.z - p.z);
     const want = frame.interior || d < (nearInterior ? LOD_NEAR + 3 : LOD_NEAR - 3);
-    if (want !== nearInterior || snap) {
+    if (want !== nearInterior || isSteam !== lastSaloonSteam || snap) {
       nearInterior = want;
-      for (const item of saloonMeshes) item.mesh.visible = want;
+      lastSaloonSteam = isSteam;
+      for (const item of saloonMeshes) item.mesh.visible = want && !isSteam;
+      for (const item of steamSaloonMeshes) item.mesh.visible = want && isSteam;
       nearGlass.visible = want;
     }
     furnitureShadow.visible = nearInterior && !frame.interior;

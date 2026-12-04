@@ -194,7 +194,14 @@ export function createEngine(audio, { bank, world, consist, output = audio.desti
     ramp(graph.ambGain.gain, glass ? 0.5 : 1, now, S.tau);
 
     S.running = speed > 0.35 && now >= hold;
+    const isSteam = consist.trainType === 'steam';
+    ramp(graph.buses.loco.gain, isSteam ? 1.35 : 0, now, 0.18);
+    ramp(graph.buses.whistle.gain, isSteam ? 1.15 : 0, now, 0.18);
     rails.update(S);
+    if (isSteam) {
+      loco.update(S);
+      whistle.update(S);
+    }
     rolling.update(S);
     cabin.update(S);
     ambience.update(S);
