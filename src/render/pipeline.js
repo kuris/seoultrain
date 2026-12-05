@@ -5,14 +5,20 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 
 // Above this many pixels the ratio is trimmed (never below 1) to hold 60 fps on an RTX 4060.
 const PIXEL_BUDGET = 2560 * 1440;
+const PIXEL_BUDGET_LOW = 1280 * 720;
 
 export async function createRenderer({ trackTimestamp = false } = {}) {
-  const renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', trackTimestamp });
-  await renderer.init();
-  if (renderer.backend.isWebGPUBackend !== true) {
-    renderer.dispose();
-    throw new Error('WebGPU is not available: three.js fell back to WebGL2.');
+  let renderer;
+  try {
+    renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', trackTimestamp });
+    await renderer.init();
+  } catch (err) {
+    renderer?.dispose?.();
+    renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'default', forceWebGL: true });
+    await renderer.init();
   }
+  const isWebGPU = renderer.backend?.isWebGPUBackend === true;
+  renderer.isWebGPU = isWebGPU;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -21,15 +27,17 @@ export async function createRenderer({ trackTimestamp = false } = {}) {
   return renderer;
 }
 
-export function pixelRatioFor(width, height) {
-  const wanted = Math.min(window.devicePixelRatio || 1, 2);
-  const budget = Math.sqrt(PIXEL_BUDGET / Math.max(1, width * height));
+export function pixelRatioFor(width, height, isWebGPU = true) {
+  const maxRatio = isWebGPU ? 2 : 1.25;
+  const budgetPx = isWebGPU ? PIXEL_BUDGET : PIXEL_BUDGET_LOW;
+  const wanted = Math.min(window.devicePixelRatio || 1, maxRatio);
+  const budget = Math.sqrt(budgetPx / Math.max(1, width * height));
   return Math.max(1, Math.min(wanted, budget));
 }
 
 export function createPipeline({ renderer, scene, camera }) {
   const pipeline = new THREE.RenderPipeline(renderer);
-  const scenePass = pass(scene, camera, { samples: 4 });
+  const scenePass = pass(scene, camera, { samples: renderer.isWebGPU ? 4 : 0 });
   const color = scenePass.getTextureNode('output');
   const glow = bloom(color, REST.strength, REST.radius, REST.threshold);   // threshold is linear HDR
   // The most any one pixel may give to the bloom. Out of reach in everyday use; held low while the eye is

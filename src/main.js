@@ -69,8 +69,8 @@ async function boot() {
   startLoadingBgm();
   await loader.stage('boiler');
   const renderer = await createRenderer({ trackTimestamp: params.has('perf') });
-  const info = renderer.backend.device.adapterInfo;
-  log(`adapter ${info?.vendor ?? 'unknown'} ${info?.architecture ?? ''}`);
+  const info = renderer.backend?.device?.adapterInfo;
+  log(`backend ${renderer.isWebGPU ? 'WebGPU' : 'WebGL2 (compat)'} · adapter ${info?.vendor ?? 'unknown'} ${info?.architecture ?? ''}`);
   const canvas = renderer.domElement;
   document.body.appendChild(canvas);
 
@@ -79,7 +79,7 @@ async function boot() {
   camera.layers.enable(LAYER.NO_REFLECT);
 
   function resize() {
-    renderer.setPixelRatio(pixelRatioFor(innerWidth, innerHeight));
+    renderer.setPixelRatio(pixelRatioFor(innerWidth, innerHeight, renderer.isWebGPU));
     renderer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
@@ -426,7 +426,9 @@ async function boot() {
     for (const m of moduleList) m.warmup?.(false);
     atmosphere.refreshEnvironment();
     await renderOnce();
-    await renderer.backend.device.queue.onSubmittedWorkDone();
+    if (renderer.isWebGPU && renderer.backend?.device?.queue?.onSubmittedWorkDone) {
+      await renderer.backend.device.queue.onSubmittedWorkDone();
+    }
   }
 
   await loader.stage('world');
@@ -465,7 +467,7 @@ async function boot() {
     render();
     hud.update(now);
     const cpu = performance.now() - t0;
-    if (renderer.backend.trackTimestamp) renderer.resolveTimestampsAsync('render').then((ms) => { if (ms) gpuMs = ms; });
+    if (renderer.isWebGPU && renderer.backend?.trackTimestamp) renderer.resolveTimestampsAsync('render').then((ms) => { if (ms) gpuMs = ms; });
     const sample = { interval, cpu, gpu: gpuMs, shot: cameraman.shotId, travelling: cameraman.travelling, at: now };
     recent.push(sample);
     if (recent.length > 120) recent.shift();
@@ -780,7 +782,17 @@ async function boot() {
   canvas.classList.add('shown');
   loader.reveal();
   hud.show();
-  readyResolve({ ms: Math.round(performance.now() - started) });
+  if (!renderer.isWebGPU && HUD) {
+    const notice = document.createElement('div');
+    notice.id = 'gl-compat-notice';
+    notice.style.cssText = 'position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:20;padding:8px 14px;border-radius:999px;background:rgba(15,18,24,0.82);border:1px solid rgba(255,214,140,0.35);color:#f3e9d2;font-size:12px;letter-spacing:0.01em;backdrop-filter:blur(8px);display:flex;align-items:center;gap:10px;pointer-events:auto;transition:opacity 0.5s ease;';
+    notice.innerHTML = '<span>WebGPU 미지원 브라우저 감지 · <b>저사양 호환 모드(WebGL2)</b>로 자동 실행 중</span><button type="button" style="background:none;border:none;color:#d6b87a;cursor:pointer;font-size:12px;padding:0 2px;">✕</button>';
+    const close = () => { notice.style.opacity = '0'; setTimeout(() => notice.remove(), 500); };
+    notice.querySelector('button').addEventListener('click', close);
+    document.body.appendChild(notice);
+    setTimeout(close, 7000);
+  }
+  readyResolve({ ms: Math.round(performance.now() - started), webgpu: renderer.isWebGPU });
 
   const startCamera = params.get('cam');
   if (startCamera && PRESETS[startCamera]) window.__ride.compose({ ...PRESETS[startCamera], keepRunning: true });

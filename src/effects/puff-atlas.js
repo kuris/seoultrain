@@ -54,7 +54,67 @@ function lobes(rng, wispy) {
   return out;
 }
 
+function bakePuffAtlasCpu(seed = 51) {
+  const tile = 64;
+  const size = tile * ATLAS_COLS;
+  const dataA = new Uint8Array(size * size * 4);
+  const dataB = new Uint8Array(size * size * 4);
+  const rng = new Rng(seed);
+
+  for (let v = 0; v < ATLAS_VARIANTS; v++) {
+    const wispy = v >= WISPY_FIRST;
+    const list = lobes(rng, wispy);
+    const ox = (v % ATLAS_COLS) * tile;
+    const oy = Math.floor(v / ATLAS_COLS) * tile;
+    for (let y = 0; y < tile; y++) {
+      const ny = ((y + 0.5) / tile) * 2 - 1;
+      for (let x = 0; x < tile; x++) {
+        const nx = ((x + 0.5) / tile) * 2 - 1;
+        let density = 0;
+        let gx = 0;
+        let gy = 0;
+        for (let i = 0; i < list.length; i++) {
+          const s = list[i];
+          const dx = nx - s.x;
+          const dy = ny - s.y;
+          const d = Math.hypot(dx, dy);
+          if (d < s.w) {
+            const t = 1 - d / s.w;
+            const w = t * t * (3 - 2 * t);
+            density = Math.max(density, w);
+            gx += (dx / (s.w || 1)) * w;
+            gy += (dy / (s.w || 1)) * w;
+          }
+        }
+        const radial = Math.max(0, 1 - Math.hypot(nx, ny));
+        const alpha = Math.min(1, density * (wispy ? 0.65 : 0.92) * Math.min(1, radial * 2.2));
+        const len = Math.hypot(gx, gy, 0.7) || 1;
+        const nrmX = gx / len, nrmY = gy / len, nrmZ = 0.7 / len;
+        const dst = ((oy + y) * size + ox + x) * 4;
+        dataA[dst] = Math.round(Math.min(1, Math.max(0.18, 0.55 + nrmX * 0.45)) * alpha * 255);
+        dataA[dst + 1] = Math.round(Math.min(1, Math.max(0.18, 0.55 + nrmY * 0.45)) * alpha * 255);
+        dataA[dst + 2] = Math.round(Math.min(1, Math.max(0.18, 0.55 - nrmX * 0.45)) * alpha * 255);
+        dataA[dst + 3] = Math.round(Math.min(1, Math.max(0.18, 0.55 - nrmY * 0.45)) * alpha * 255);
+        dataB[dst] = Math.round(Math.min(1, Math.max(0.25, 0.55 + nrmZ * 0.45)) * alpha * 255);
+        dataB[dst + 1] = Math.round(Math.min(1, Math.max(0.2, 0.55 - nrmZ * 0.35)) * alpha * 255);
+        dataB[dst + 2] = Math.round(alpha * 255);
+        dataB[dst + 3] = Math.round(Math.min(1, alpha * 1.1) * 255);
+      }
+    }
+  }
+  const make = (data) => {
+    const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.generateMipmaps = true;
+    tex.needsUpdate = true;
+    return tex;
+  };
+  return { a: make(dataA), b: make(dataB), dataA, dataB, size };
+}
+
 export async function bakePuffAtlas(renderer, seed = 51) {
+  if (!renderer.isWebGPU) return bakePuffAtlasCpu(seed);
   const spheres = uniformArray(Array.from({ length: SPHERES }, () => new THREE.Vector4()), 'vec4');
   const uSeed = uniform(new THREE.Vector3());
   const uWispy = uniform(0);
